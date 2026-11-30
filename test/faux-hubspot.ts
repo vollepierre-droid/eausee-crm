@@ -1,7 +1,12 @@
 import type { HsObject } from '../src/connecteurs/hubspot/client.js';
 
 export type Appel = { method: string; path: string; body: unknown };
-type Panne = { prefixe: string; statut: number; fois: number; entetes: Record<string, string> };
+type Panne = {
+  si: (chemin: string) => boolean;
+  statut: number;
+  fois: number;
+  entetes: Record<string, string>;
+};
 export type DonneesFaux = {
   objets?: Record<string, HsObject[]>;
   pipelines?: unknown[];
@@ -32,7 +37,7 @@ export function fauxHubspot(donnees: DonneesFaux = {}) {
     appels.push({ method, path: path + u.search, body });
     requetes.push({ url, entetes: (init.headers ?? {}) as Record<string, string> });
 
-    const panne = pannes.find((p) => p.fois > 0 && (path + u.search).startsWith(p.prefixe));
+    const panne = pannes.find((p) => p.fois > 0 && p.si(path + u.search));
     if (panne) {
       panne.fois -= 1;
       return json({ message: 'panne simulée' }, panne.statut, panne.entetes);
@@ -88,7 +93,10 @@ export function fauxHubspot(donnees: DonneesFaux = {}) {
     proprietes,
     objets: (type: string) => liste(type),
     echouer(prefixe: string, statut: number, fois = 99, entetes: Record<string, string> = {}) {
-      pannes.push({ prefixe, statut, fois, entetes });
+      pannes.push({ si: (c) => c.startsWith(prefixe), statut, fois, entetes });
+    },
+    echouerQuand(si: (chemin: string) => boolean, statut: number, fois = 99) {
+      pannes.push({ si, statut, fois, entetes: {} });
     },
   };
 }
