@@ -8,6 +8,14 @@ export type Config = {
   hubspot: { token: string | null; pipelineId: string; baseLegale: string | null };
   syncIntervalSec: number;
   domaines: string[];
+  google: {
+    clientId: string | null;
+    clientSecret: string | null;
+    agendaNom: string;
+    intervalSec: number;
+  };
+  cleChiffrement: string | null;
+  planningFichier: string | null;
 };
 
 const DOMAINES = 'Commercial,Financement,R&D,Communication,Administratif,Personnel';
@@ -30,6 +38,12 @@ const schema = z.object({
   HUBSPOT_BASE_LEGALE: texte,
   SYNC_INTERVAL_SECONDS: entier(300),
   DOMAINES: texte,
+  GOOGLE_CLIENT_ID: texte,
+  GOOGLE_CLIENT_SECRET: texte,
+  AGENDA_SECONDAIRE_NOM: texte,
+  AGENDA_INTERVAL_SECONDS: entier(180),
+  CLE_CHIFFREMENT: texte,
+  PLANNING_FICHIER: texte,
 });
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -55,5 +69,13 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       .split(',')
       .map((d) => d.trim())
       .filter(Boolean),
+    google: {
+      clientId: v.GOOGLE_CLIENT_ID || null,
+      clientSecret: v.GOOGLE_CLIENT_SECRET || null,
+      agendaNom: v.AGENDA_SECONDAIRE_NOM || 'Secrétaire',
+      intervalSec: v.AGENDA_INTERVAL_SECONDS,
+    },
+    cleChiffrement: v.CLE_CHIFFREMENT || null,
+    planningFichier: v.PLANNING_FICHIER || null,
   };
 }
