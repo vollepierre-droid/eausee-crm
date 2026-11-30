@@ -7,3 +7,4 @@ dist
 secrets
 docs
 test
+config/local

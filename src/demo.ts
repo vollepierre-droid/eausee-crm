@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { loadConfig } from './config.js';
+import { createDb, type Db } from './db/index.js';
+import { migrate } from './db/migrate.js';
+import * as s from './db/schema.js';
+import { instantParis, plusJours, prochainOuvre } from './planification/temps.js';
+
+// Everything below is invented: it only serves to look at the application without real accounts.
+const ETAPES = [
+  ['contact', 'Prise de contact'],
+  ['qualif', 'Qualification'],
+  ['visite', 'Visite de site'],
+  ['prop', 'Proposition'],
+  ['nego', 'Négociation'],
+] as const;
+
+// name, sector, domain, contact rhythm, days since last exchange, person
+const ORGANISATIONS = [
+  ['Camping des Tests', 'Hôtellerie de plein air', 'Commercial', 45, 77, 'Camille Exemple'],
+  ['Cave Pilote Fictive', 'Viticulture', 'Commercial', 30, 6, 'Lou Maquette'],
+  ['Lavage Modèle', 'Lavage et logistique', 'Commercial', 45, 20, 'Charlie Gabarit'],
+  ['Domaine des Exemples', 'Viticulture', 'Commercial', 45, 27, 'Dominique Fictif'],
+  ['Conserverie Modèle', 'Agroalimentaire', 'Commercial', 30, 10, 'Alex Brouillon'],
+  ['Banque Démo', 'Banque', 'Financement', 30, 18, 'Morgan Test'],
+  ['Fonds Public Exemple', 'Financeur public', 'Financement', 30, 62, 'Andrea Gabarit'],
+  ['Labo Fictif', 'Laboratoire partenaire', 'R&D', 30, 28, 'Alix Modèle'],
+  ['DDT fictive 00', 'Administration', 'Administratif', 60, 14, 'Service Exemple'],
+  ['Média Exemple', 'Presse locale', 'Communication', 90, 25, 'Eden Brouillon'],
+] as const;
+
+export async function chargerDemo(db: Db, jour: string): Promise<void> {
+  const deja = await db.select().from(s.etatsSources);
+  if (deja.some((e) => e.dernierSucces)) {
+    throw new Error('Base déjà synchronisée : la démonstration n’y sera pas chargée.');
+  }
+  for (const table of [s.entreprises, s.contacts, s.taches, s.rendezVous]) {
+    if ((await db.select().from(table).limit(1)).length) {
+      throw new Error('La démonstration demande une base vide.');
+    }
+  }
+  const a = (decalage: number, heure: number, minutes = 0) =>
+    instantParis(plusJours(jour, decalage), heure * 60 + minutes);
+  const fiche = () => ({ id: randomUUID(), source: 'hubspot', sourceId: randomUUID() });
+
+  await db.transaction(async (tx) => {
+    await tx.delete(s.etapes);
+    await tx.insert(s.etapes).values(ETAPES.map(([id, label], ordre) => ({ id, label, ordre })));
+    const ids = new Map<string, { e: string; c: string }>();
+    for (const [i, [nom, secteur, domaine, rythme, depuis, personne]] of ORGANISATIONS.entries()) {
+      const e = fiche();
+      const c = fiche();
+      ids.set(nom, { e: e.id, c: c.id });
+      await tx.insert(s.entreprises).values({
+        ...e,
+        nom,
+        secteur,
+        ville: 'Ville-Démo',
+        domaineRelation: domaine,
+        rythmeContactJours: rythme,
+        contexte: 'Organisation fictive de démonstration.',
+      });
+      await tx.insert(s.contacts).values({
+        ...c,
+        entrepriseId: e.id,
+        nom: personne,
+        email: `contact${i}@example.com`,
+        telephone: `06 39 98 02 ${10 + i}`,
+        baseLegale: 'Base de démonstration',
+      });
+      await tx.insert(s.activites).values({
+        ...fiche(),
+        type: 'note',
+        entrepriseId: e.id,
+        at: a(-depuis, 10),
+        resume: `Dernier échange avec ${personne} : point à reprendre.`,
+      });
+    }
+    const de = (nom: string) => ids.get(nom)!;
+
+    // name, title, stage, outcome
+    const affaires = [
+      ['Camping des Tests', 'Seconde unité', 'qualif', null],
+      ['Domaine des Exemples', 'Station pour le lavage de chai', 'visite', null],
+      ['Conserverie Modèle', 'Eaux de process', 'prop', null],
+      ['Lavage Modèle', 'Extension', 'nego', null],
+      ['Cave Pilote Fictive', 'Station pilote', 'nego', 'gagne'],
+    ] as const;
+    for (const [nom, titre, etape, clos] of affaires) {
+      await tx
+        .insert(s.opportunites)
+        .values({ ...fiche(), entrepriseId: de(nom).e, titre, etape, clos, montant: 1000 });
+    }
+
+    // organisation, title, channel, day offset, priority
+    const taches = [
+      ['Camping des Tests', 'Rappeler après la saison', 'appel', -3, 'haute'],
+      ['DDT fictive 00', 'Relancer sur la déclaration', 'email', -10, 'moyenne'],
+      ['Banque Démo', 'Fournir deux pièces', 'email', 0, 'haute'],
+      ['Fonds Public Exemple', 'Demander le calendrier', 'email', 0, 'moyenne'],
+      ['Domaine des Exemples', 'Préparer la visite de site', 'tache', 0, null],
+      ['Média Exemple', 'Proposer un reportage', 'appel', 0, 'basse'],
+      ['Conserverie Modèle', 'Envoyer la proposition', 'email', 1, 'haute'],
+      ['Labo Fictif', 'Valider le protocole', 'tache', 2, null],
+      ['Lavage Modèle', 'Point de décision', 'appel', 4, null],
+    ] as const;
+    for (const [nom, titre, canal, decalage, priorite] of taches) {
+      await tx.insert(s.taches).values({
+        ...fiche(),
+        entrepriseId: de(nom).e,
+        contactId: de(nom).c,
+        titre,
+        canal,
+        type: canal,
+        priorite,
+        echeance: a(decalage, 9, 30),
+      });
+    }
+
+    const demain = prochainOuvre(jour);
+    // organisation, title, day, start, end
+    const rdv = [
+      ['Labo Fictif', 'Point technique', jour, 630, 690],
+      ['Domaine des Exemples', 'Visio', jour, 840, 900],
+      ['Banque Démo', 'Rendez-vous de suivi', jour, 960, 1005],
+      ['Lavage Modèle', 'Visite sur site', demain, 660, 750],
+      ['Cave Pilote Fictive', 'Point pilote', prochainOuvre(demain), 600, 660],
+    ] as const;
+    for (const [nom, titre, quand, debut, fin] of rdv) {
+      const eventId = randomUUID();
+      const [r] = await tx
+        .insert(s.rendezVous)
+        .values({
+          source: 'google',
+          sourceId: eventId,
+          eventId,
+          titre: `${titre} · ${nom}`,
+          debut: instantParis(quand, debut),
+          fin: instantParis(quand, fin),
+        })
+        .returning({ id: s.rendezVous.id });
+      await tx.insert(s.rdvContacts).values({ rendezVousId: r!.id, contactId: de(nom).c });
+      await tx.insert(s.rdvEntreprises).values({ rendezVousId: r!.id, entrepriseId: de(nom).e });
+    }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const base = createDb(loadConfig(process.env).databaseUrl);
+  try {
+    await migrate(base.pool);
+    const jour = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+    await chargerDemo(base.db, jour);
+    console.log('Données de démonstration chargées.');
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  } finally {
+    await base.close();
+  }
+}
