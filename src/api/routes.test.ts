@@ -299,3 +299,32 @@ describe('routes des tâches', () => {
     expect(r.statusCode).toBe(400);
   });
 });
+
+describe('journée et agenda', () => {
+  it('répondent', async () => {
+    const m = await monter();
+    expect(await m.get('/api/journee')).toMatchObject({
+      jour: '2026-12-01',
+      mode: expect.any(String),
+    });
+    expect((await m.get('/api/agenda?du=2026-11-30&au=2026-12-06')).taches).toBeInstanceOf(Array);
+  });
+  it.each([
+    'du=2026-12-06&au=2026-11-30',
+    'du=2026-01-01&au=2026-12-31',
+    'du=hier&au=2026-12-01',
+    '',
+  ])('refuse la période « %s »', async (q) => {
+    const m = await monter();
+    expect((await m.app.inject({ url: `/api/agenda?${q}`, headers })).statusCode).toBe(400);
+  });
+  it('montre un échec d’écriture des blocs sur la source Google', async () => {
+    const m = await monter();
+    await m.db.insert(s.jetons).values({ fournisseur: 'google', secret: 'x' });
+    await m.db.insert(s.reglages).values({ cle: 'blocs_erreur', valeur: 'Google a répondu 500' });
+    expect((await m.get('/api/etat')).sources[1]).toMatchObject({
+      etat: 'erreur',
+      message: 'Blocs non écrits : Google a répondu 500',
+    });
+  });
+});

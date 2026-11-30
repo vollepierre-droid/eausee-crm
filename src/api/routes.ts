@@ -13,12 +13,15 @@ import {
   listeOrganisations,
   pipeline,
 } from '../crm/lectures.js';
+import { semaine } from '../crm/agenda.js';
+import { journee } from '../crm/journee.js';
+import { ERREUR_BLOCS } from '../crm/publication.js';
 import { jourParis } from '../crm/regles.js';
 import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
 import type { Reglage } from '../planification/reglage.js';
 import type { Db } from '../db/index.js';
-import { etatsSources } from '../db/schema.js';
+import { etatsSources, reglages } from '../db/schema.js';
 
 export type ApiDeps = {
   config: Config;
@@ -64,6 +67,7 @@ const nouvelleTache = z.strictObject({
   entrepriseId: uuid.optional(),
   contactId: uuid.optional(),
 });
+const periode = z.object({ du: z.iso.date(), au: z.iso.date() });
 const filtres = z.object({
   domaine: z.string().optional(),
   refroidit: z.literal('1').optional(),
@@ -96,11 +100,14 @@ async function etatSource(
 
 export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   const { db, config } = deps;
+  const sourceGoogle = async () => {
+    const source = await etatSource(db, 'google', await aUnJeton(db));
+    const [echec] = await db.select().from(reglages).where(eq(reglages.cle, ERREUR_BLOCS));
+    if (!source.connecte || typeof echec?.valeur !== 'string') return source;
+    return { ...source, etat: 'erreur' as const, message: `Blocs non écrits : ${echec.valeur}` };
+  };
   const etat = async () => ({
-    sources: [
-      await etatSource(db, 'hubspot', deps.hubspot !== null),
-      await etatSource(db, 'google', await aUnJeton(db)),
-    ],
+    sources: [await etatSource(db, 'hubspot', deps.hubspot !== null), await sourceGoogle()],
     ecritures: await ecrituresReelles(db, config),
     domaines: await domainesConnus(db, config.domaines),
   });
@@ -145,6 +152,15 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   });
   app.get('/api/pipeline', async () => pipeline(db, deps.now()));
   app.get('/api/etat', etat);
+  app.get('/api/journee', async () =>
+    journee(db, { maintenant: deps.now(), reglage: deps.reglage }),
+  );
+  app.get('/api/agenda', async (request) => {
+    const { du, au } = periode.parse(request.query);
+    const jours = (Date.parse(au) - Date.parse(du)) / 86_400_000;
+    if (jours < 0 || jours > 62) throw new ErreurDemande('Période invalide.');
+    return semaine(db, { du, au, maintenant: deps.now() });
+  });
 
   app.patch('/api/organisations/:id', async (request) =>
     ecrire({
