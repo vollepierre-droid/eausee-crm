@@ -9,12 +9,15 @@ CRM développé pour EAUSEE.
 
 ## Statut
 
-Projet en démarrage — la pile technique reste à définir.
+Lot 1 en cours : socle et CRM. Conception et plan dans `docs/superpowers/`.
+Pile : Node 24, TypeScript, Fastify, PostgreSQL, React.
 
 ## Démarrer
 
 ```bash
 ./scripts/setup-dev.sh   # active les garde-fous de confidentialité
+npm ci
+npm run verify           # format, lint, types, tests, build (Docker requis pour les tests)
 ```
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md) et [SECURITY.md](SECURITY.md).

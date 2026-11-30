@@ -14,3 +14,6 @@
 
 # Identifiants factices des fichiers d'exemple
 change-?me
+
+# Adresse publique citée dans un message de dépréciation npm (package-lock.json)
+^i@izs\.me$
