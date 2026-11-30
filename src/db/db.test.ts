@@ -3,6 +3,7 @@ import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb } from '../../test/postgres.js';
 import { migrate } from './migrate.js';
+import { migrations } from './migrations/index.js';
 import * as schema from './schema.js';
 
 let base: Awaited<ReturnType<typeof createTestDb>>;
@@ -27,7 +28,7 @@ describe('migrations', () => {
 
   it('le schéma Drizzle correspond aux colonnes réelles', async () => {
     const tables = Object.values(schema).filter((t) => is(t, PgTable)) as PgTable[];
-    expect(tables.length).toBe(14);
+    expect(tables.length).toBe(21);
     for (const table of tables) {
       const r = await base.pool.query<{ column_name: string }>(
         'SELECT column_name FROM information_schema.columns WHERE table_name = $1',
@@ -98,5 +99,44 @@ describe('déclencheurs', () => {
     const fiche = { nom: 'Doublon Démo', source: 'hubspot', sourceId: '1' };
     await base.db.insert(schema.contacts).values(fiche);
     await expect(base.db.insert(schema.contacts).values(fiche)).rejects.toThrow();
+  });
+});
+
+describe('agenda', () => {
+  const rdv = async (eventId: string) =>
+    (await base.db.insert(schema.rendezVous).values({ eventId, titre: 'Démo' }).returning())[0]!;
+
+  it('trace une suppression de rendez-vous', async () => {
+    const r = await rdv('e1');
+    await base.db.delete(schema.rendezVous).where(eq(schema.rendezVous.id, r.id));
+    const s = await base.db
+      .select()
+      .from(schema.suppressions)
+      .where(eq(schema.suppressions.ficheId, r.id));
+    expect(s).toMatchObject([{ objet: 'rendez_vous' }]);
+  });
+
+  it('touche le rendez-vous quand une liaison s’ajoute', async () => {
+    const r = await rdv('e2');
+    const c = await contact('Sacha Essai');
+    await pause();
+    await base.db.insert(schema.rdvContacts).values({ rendezVousId: r.id, contactId: c.id });
+    const [apres] = await base.db
+      .select()
+      .from(schema.rendezVous)
+      .where(eq(schema.rendezVous.id, r.id));
+    expect(apres!.updatedAt.getTime()).toBeGreaterThan(r.updatedAt.getTime());
+  });
+
+  it('applique la migration sur une base du lot précédent', async () => {
+    await base.pool.query('CREATE SCHEMA ancien');
+    const client = await base.pool.connect();
+    try {
+      await client.query('SET search_path TO ancien, public');
+      for (const m of migrations) await client.query(m.sql);
+    } finally {
+      await client.query('SET search_path TO public');
+      client.release();
+    }
   });
 });
