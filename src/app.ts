@@ -17,7 +17,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get('/health', async () => ({ status: 'ok' }));
   const { config, db, hubspot = null, synchro = null, now = () => new Date() } = deps;
   if (db) {
-    registerApi(app, { config, db, hubspot, synchro, now });
+    registerApi(app, { config, db, hubspot, synchro, now, agenda: deps.agenda ?? null });
     registerGoogle(app, {
       config,
       db,

@@ -150,7 +150,10 @@ describe('lectures', () => {
   it('décrit l’état des sources et des verrous', async () => {
     const m = await monter();
     expect(await m.get('/api/etat')).toMatchObject({
-      sources: [{ source: 'hubspot', connecte: true, etat: 'jamais' }],
+      sources: [
+        { source: 'hubspot', connecte: true, etat: 'jamais' },
+        { source: 'google', connecte: false },
+      ],
       ecritures: { serveur: false, reglage: false, reelles: false },
     });
     await m.db.insert(s.etatsSources).values({
@@ -167,6 +170,29 @@ describe('lectures', () => {
     expect((await m.get('/api/etat')).domaines).toHaveLength(6);
     await m.db.insert(s.reglages).values({ cle: 'domaines', valeur: ['A'] });
     expect((await m.get('/api/etat')).domaines).toEqual(['A']);
+  });
+});
+
+describe('sources', () => {
+  it('lit l’état de chaque source par son nom', async () => {
+    const m = await monter();
+    await m.db
+      .insert(s.etatsSources)
+      .values({ source: 'google', derniereTentative: maintenant, erreur: 'panne Google' });
+    await m.db
+      .insert(s.etatsSources)
+      .values({ source: 'hubspot', derniereTentative: maintenant, dernierSucces: maintenant });
+    const { sources } = await m.get('/api/etat');
+    expect(sources).toMatchObject([
+      { source: 'hubspot', etat: 'a_jour' },
+      { source: 'google', connecte: false, etat: 'jamais' },
+    ]);
+    await m.db.insert(s.jetons).values({ fournisseur: 'google', secret: 'x' });
+    expect((await m.get('/api/etat')).sources[1]).toMatchObject({
+      connecte: true,
+      etat: 'erreur',
+      message: 'panne Google',
+    });
   });
 });
 

@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { syncAgenda } from './connecteurs/google/agenda.js';
+import { createGoogleClient } from './connecteurs/google/client.js';
+import { aUnJeton, lireJeton } from './connecteurs/google/jetons.js';
 import { createHubspotClient } from './connecteurs/hubspot/client.js';
 import { demarrerPlanificateur } from './connecteurs/hubspot/planificateur.js';
 import { syncHubspot } from './connecteurs/hubspot/sync.js';
@@ -23,6 +26,22 @@ const synchro = hubspot
     })
   : null;
 
+const { clientId, clientSecret, intervalSec } = config.google;
+const cle = config.cleChiffrement;
+let agenda = null;
+if (clientId && clientSecret && cle) {
+  const google = createGoogleClient({
+    clientId,
+    clientSecret,
+    lireRafraichissement: () => lireJeton(base.db, cle),
+  });
+  agenda = demarrerPlanificateur(intervalSec, async () => {
+    if (!(await aUnJeton(base.db))) return;
+    const r = await syncAgenda(base.db, google);
+    console.log(`Google Agenda : ${r.lus} lus, ${r.erreurs.length} erreurs`);
+  });
+}
+
 // Present once built (dist/web); in development Vite serves the interface.
 const web = fileURLToPath(new URL('./web', import.meta.url));
 const app = buildApp({
@@ -30,6 +49,7 @@ const app = buildApp({
   db: base.db,
   hubspot,
   synchro,
+  agenda,
   ...(existsSync(web) ? { webDir: web } : {}),
 });
 await app.listen({ host: config.host, port: config.port });

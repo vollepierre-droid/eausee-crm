@@ -1,7 +1,9 @@
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z, ZodError } from 'zod';
 import type { Config } from '../config.js';
 import { GoogleError } from '../connecteurs/google/client.js';
+import { aUnJeton } from '../connecteurs/google/jetons.js';
 import { HubspotError, type HubspotClient } from '../connecteurs/hubspot/client.js';
 import type { Planificateur } from '../connecteurs/hubspot/planificateur.js';
 import { ErreurDemande, executer, type Operation } from '../connecteurs/hubspot/write.js';
@@ -24,7 +26,7 @@ export type ApiDeps = {
   agenda?: Planificateur | null;
 };
 export type EtatSource = {
-  source: 'hubspot';
+  source: 'hubspot' | 'google';
   connecte: boolean;
   etat: 'a_jour' | 'erreur' | 'jamais';
   dernierSucces: string | null;
@@ -63,15 +65,18 @@ function identifiant(params: unknown): string {
   return r.data;
 }
 
-async function etatHubspot(deps: ApiDeps): Promise<EtatSource> {
-  const [l] = await deps.db.select().from(etatsSources);
-  const connecte = deps.hubspot !== null;
-  const base = {
-    source: 'hubspot' as const,
-    connecte,
-    dernierSucces: l?.dernierSucces?.toISOString() ?? null,
-  };
-  if (!connecte) return { ...base, etat: 'jamais', message: 'HubSpot n’est pas connecté.' };
+const NOMS = { hubspot: 'HubSpot', google: 'Google Agenda' } as const;
+
+async function etatSource(
+  db: Db,
+  source: EtatSource['source'],
+  connecte: boolean,
+): Promise<EtatSource> {
+  const [l] = await db.select().from(etatsSources).where(eq(etatsSources.source, source));
+  const base = { source, connecte, dernierSucces: l?.dernierSucces?.toISOString() ?? null };
+  if (!connecte) {
+    return { ...base, etat: 'jamais', message: `${NOMS[source]} n’est pas connecté.` };
+  }
   if (!l?.derniereTentative) return { ...base, etat: 'jamais', message: null };
   const aJour = l.dernierSucces?.getTime() === l.derniereTentative.getTime();
   return { ...base, etat: aJour ? 'a_jour' : 'erreur', message: l.erreur };
@@ -80,7 +85,10 @@ async function etatHubspot(deps: ApiDeps): Promise<EtatSource> {
 export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   const { db, config } = deps;
   const etat = async () => ({
-    sources: [await etatHubspot(deps)],
+    sources: [
+      await etatSource(db, 'hubspot', deps.hubspot !== null),
+      await etatSource(db, 'google', await aUnJeton(db)),
+    ],
     ecritures: await ecrituresReelles(db, config),
     domaines: await domainesConnus(db, config.domaines),
   });
