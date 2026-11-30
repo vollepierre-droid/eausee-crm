@@ -31,6 +31,7 @@ export type Journee = {
     fin: string;
     tache: TacheVue | null;
     personnes: string[];
+    organisation: { id: string; nom: string } | null;
     contexte: Contexte;
   } | null;
   suivants: ElementJour[];
@@ -165,11 +166,18 @@ export async function journee(db: Db, e: { maintenant: Date; reglage: Reglage })
       fin: iso(courant.fin),
       tache: null,
       personnes: [] as string[],
+      organisation: null as { id: string; nom: string } | null,
       contexte: null as Contexte,
     };
     if (courant.genre === 'bloc') {
       const tache = vue(courant.id!);
-      detail = { ...commun, titre: tache.titre, tache, contexte: tache.contexte };
+      detail = {
+        ...commun,
+        titre: tache.titre,
+        tache,
+        organisation: tache.organisation,
+        contexte: tache.contexte,
+      };
     } else if (courant.genre === 'rdv') {
       const id = courant.id!;
       const contacts = (
@@ -179,9 +187,12 @@ export async function journee(db: Db, e: { maintenant: Date; reglage: Reglage })
         await db.select().from(s.rdvEntreprises).where(eq(s.rdvEntreprises.rendezVousId, id))
       ).map((l) => l.entrepriseId);
       const autres = contacts.map((c) => base.contacts.get(c)?.entrepriseId ?? null);
+      const premiere = [...entreprises, ...autres].find((x): x is string => !!x);
+      const societe = premiere ? base.entreprises.get(premiere) : undefined;
       detail = {
         ...commun,
         titre: rdv.find((r) => r.id === id)!.titre,
+        organisation: societe ? { id: societe.id, nom: societe.nom } : null,
         personnes: contacts.map((c) => base.contacts.get(c)?.nom ?? '').filter(Boolean),
         contexte: dernierEchange(
           base,

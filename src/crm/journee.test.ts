@@ -145,6 +145,16 @@ describe('journée', () => {
     });
   });
 
+  it('désigne l’organisation du rendez-vous terminé', async () => {
+    const m = await monter();
+    const point = (await m.db.select().from(s.rendezVous)).find((r) => r.eventId === 'r1')!;
+    await m.db.insert(s.rdvEntreprises).values({ rendezVousId: point.id, entrepriseId: m.e.id });
+    expect(await m.lire('11:32')).toMatchObject({
+      mode: 'fin',
+      courant: { genre: 'rdv', organisation: { id: m.e.id, nom: 'Cave Fictive' } },
+    });
+  });
+
   it('calcule le plan même quand Google est en erreur', async () => {
     const m = await monter();
     await m.db.insert(s.etatsSources).values({ source: 'google', erreur: 'Reconnectez Google' });
