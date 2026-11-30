@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z, ZodError } from 'zod';
 import type { Config } from '../config.js';
+import { GoogleError } from '../connecteurs/google/client.js';
 import { HubspotError, type HubspotClient } from '../connecteurs/hubspot/client.js';
 import type { Planificateur } from '../connecteurs/hubspot/planificateur.js';
 import { ErreurDemande, executer, type Operation } from '../connecteurs/hubspot/write.js';
@@ -20,6 +21,7 @@ export type ApiDeps = {
   hubspot: HubspotClient | null;
   synchro: Planificateur | null;
   now: () => Date;
+  agenda?: Planificateur | null;
 };
 export type EtatSource = {
   source: 'hubspot';
@@ -97,6 +99,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       reply.code(statut).send({ error: message });
     if (error instanceof ErreurDemande) return envoyer(error.status, error.message);
     if (error instanceof ZodError) return envoyer(400, 'Demande invalide.');
+    if (error instanceof GoogleError) return envoyer(502, error.message);
     if (error instanceof HubspotError || error.cause instanceof HubspotError) {
       return envoyer(502, error.message);
     }
