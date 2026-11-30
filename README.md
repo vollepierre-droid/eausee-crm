@@ -20,4 +20,8 @@ npm ci
 npm run verify           # format, lint, types, tests, build (Docker requis pour les tests)
 ```
 
+Lancer l'application, connecter HubSpot : [docs/EXPLOITATION.md](docs/EXPLOITATION.md).
+
+Pour développer : `npm run dev` (serveur) et `npm run dev:web` (interface).
+
 Voir [CONTRIBUTING.md](CONTRIBUTING.md) et [SECURITY.md](SECURITY.md).

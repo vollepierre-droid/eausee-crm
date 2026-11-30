@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createHubspotClient } from './connecteurs/hubspot/client.js';
@@ -21,6 +23,14 @@ const synchro = hubspot
     })
   : null;
 
-const app = buildApp({ config, db: base.db, hubspot, synchro });
+// Present once built (dist/web); in development Vite serves the interface.
+const web = fileURLToPath(new URL('./web', import.meta.url));
+const app = buildApp({
+  config,
+  db: base.db,
+  hubspot,
+  synchro,
+  ...(existsSync(web) ? { webDir: web } : {}),
+});
 await app.listen({ host: config.host, port: config.port });
 console.log(`Application sur http://${config.host}:${config.port}`);

@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -40,5 +43,20 @@ describe('application', () => {
       headers: { ...local, origin: 'http://localhost:4600' },
     });
     expect(r.statusCode).toBe(200);
+  });
+});
+
+describe('interface', () => {
+  it('sert la page construite à la racine', async () => {
+    const webDir = mkdtempSync(join(tmpdir(), 'web-'));
+    writeFileSync(join(webDir, 'index.html'), '<title>CRM</title>');
+    const servi = buildApp({
+      config: loadConfig({ DATABASE_URL: 'postgresql://localhost/test' }),
+      webDir,
+    });
+    const r = await servi.inject({ url: '/', headers: local });
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<title>CRM</title>');
+    await servi.close();
   });
 });
