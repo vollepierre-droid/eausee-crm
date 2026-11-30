@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { registerApi, type ApiDeps } from './api/routes.js';
 import type { Config } from './config.js';
 import { registerGoogle } from './connecteurs/google/routes.js';
+import { chargerReglage } from './planification/reglage.js';
 import { registerOriginGuard } from './origin-guard.js';
 
 export type AppDeps = {
@@ -17,7 +18,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get('/health', async () => ({ status: 'ok' }));
   const { config, db, hubspot = null, synchro = null, now = () => new Date() } = deps;
   if (db) {
-    registerApi(app, { config, db, hubspot, synchro, now, agenda: deps.agenda ?? null });
+    const reglage = deps.reglage ?? chargerReglage(config.planningFichier);
+    registerApi(app, { config, db, hubspot, synchro, now, agenda: deps.agenda ?? null, reglage });
     registerGoogle(app, {
       config,
       db,

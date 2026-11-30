@@ -13,7 +13,10 @@ import {
   listeOrganisations,
   pipeline,
 } from '../crm/lectures.js';
+import { jourParis } from '../crm/regles.js';
 import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
+import { dateReport } from '../planification/mode.js';
+import type { Reglage } from '../planification/reglage.js';
 import type { Db } from '../db/index.js';
 import { etatsSources } from '../db/schema.js';
 
@@ -24,6 +27,7 @@ export type ApiDeps = {
   synchro: Planificateur | null;
   now: () => Date;
   agenda?: Planificateur | null;
+  reglage: Reglage;
 };
 export type EtatSource = {
   source: 'hubspot' | 'google';
@@ -51,6 +55,14 @@ const nouveau = z.strictObject({
 const note = z.strictObject({
   cible: z.strictObject({ type: z.enum(['entreprise', 'contact', 'affaire']), id: uuid }),
   texte: z.string().max(60_000),
+});
+const echeance = z.iso.datetime({ offset: true });
+const nouvelleTache = z.strictObject({
+  titre: z.string().max(500),
+  type: z.enum(['appel', 'email', 'tache']),
+  echeance,
+  entrepriseId: uuid.optional(),
+  contactId: uuid.optional(),
 });
 const filtres = z.object({
   domaine: z.string().optional(),
@@ -158,6 +170,21 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   app.post('/api/notes', async (request) =>
     ecrire({ op: 'note.creer', ...note.parse(request.body) }),
   );
+
+  app.post('/api/taches', async (request) =>
+    ecrire({ op: 'tache.creer', ...nouvelleTache.parse(request.body) }),
+  );
+  app.post('/api/taches/:id/fait', async (request) =>
+    ecrire({ op: 'tache.terminer', id: identifiant(request.params) }),
+  );
+  app.post('/api/taches/:id/reporter', async (request) => {
+    const corps = z.strictObject({ echeance: echeance.optional() }).parse(request.body ?? {});
+    return ecrire({
+      op: 'tache.planifier',
+      id: identifiant(request.params),
+      echeance: corps.echeance ?? dateReport(jourParis(deps.now()), deps.reglage).toISOString(),
+    });
+  });
 
   app.put('/api/reglages/ecritures', async (request) => {
     const { actif } = z.strictObject({ actif: z.boolean() }).parse(request.body);

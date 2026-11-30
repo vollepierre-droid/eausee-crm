@@ -80,6 +80,16 @@ async function monter(opts: { jeton?: boolean; reel?: boolean } = {}) {
   const get = async (url: string) => (await app.inject({ url, headers })).json();
   const envoyer = (method: 'POST' | 'PATCH' | 'PUT', url: string, payload: object) =>
     app.inject({ method, url, headers, payload });
+  const [tache] = await db
+    .insert(s.taches)
+    .values({
+      source: 'hubspot',
+      sourceId: '30',
+      titre: 'Fournir',
+      echeance: new Date('2026-12-01T09:00:00Z'),
+    })
+    .returning();
+  faux.objets('tasks').push({ id: '30', properties: {} });
   return {
     db,
     faux,
@@ -90,6 +100,7 @@ async function monter(opts: { jeton?: boolean; reel?: boolean } = {}) {
     cave: cave!.id,
     lou: lou!.id,
     affaire: affaire!.id,
+    tache: tache!.id,
   };
 }
 
@@ -252,5 +263,39 @@ describe('écritures', () => {
     const m = await monter();
     expect((await m.envoyer('POST', '/api/synchro', {})).statusCode).toBe(200);
     expect(m.synchro.maintenant).toHaveBeenCalled();
+  });
+});
+
+describe('routes des tâches', () => {
+  const ouvrir = async () => {
+    const m = await monter({ reel: true });
+    await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+    return m;
+  };
+
+  it('marque fait et crée', async () => {
+    const m = await ouvrir();
+    expect((await m.envoyer('POST', `/api/taches/${m.tache}/fait`, {})).statusCode).toBe(200);
+    const r = await m.envoyer('POST', '/api/taches', {
+      titre: 'x',
+      type: 'email',
+      echeance: '2026-12-03T09:00:00.000Z',
+    });
+    expect(r.json()).toMatchObject({ simulation: false });
+  });
+
+  it('reporte au prochain jour ouvré quand aucune date n’est donnée', async () => {
+    const m = await ouvrir();
+    await m.envoyer('POST', `/api/taches/${m.tache}/reporter`, {});
+    // « maintenant » est le mardi 1er décembre : report au mercredi 9 h 30 à Paris.
+    expect(m.faux.appels.at(-1)!.body).toEqual({
+      properties: { hs_timestamp: '2026-12-02T08:30:00.000Z' },
+    });
+  });
+
+  it('refuse une date invalide', async () => {
+    const m = await ouvrir();
+    const r = await m.envoyer('POST', `/api/taches/${m.tache}/reporter`, { echeance: 'demain' });
+    expect(r.statusCode).toBe(400);
   });
 });

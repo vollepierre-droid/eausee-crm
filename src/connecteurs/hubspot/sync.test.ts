@@ -284,4 +284,28 @@ describe('synchronisation HubSpot', () => {
       expect((await pipeline(m.db, new Date())).affaires).toHaveLength(1);
     },
   );
+
+  it('n’annule pas une écriture faite pendant la lecture', async () => {
+    const m = await monter();
+    await m.passer();
+    const pendant: typeof fetch = async (u, init) => {
+      const r = await m.faux.fetch(u, init);
+      if (String(u).includes('/objects/tasks?')) {
+        await m.db.update(s.taches).set({ faitAt: new Date('2026-12-01T10:00:00Z') });
+      }
+      return r;
+    };
+    await syncHubspot(m.db, createHubspotClient('change-me', { fetch: pendant }), {
+      pipelineId: 'default',
+    });
+    // HubSpot still answered with the task open, read before the write.
+    expect((await m.db.select().from(s.taches))[0]!.titre).toBe('Rappeler');
+    m.faux.objets('tasks')[0]!.properties.hs_task_status = 'NOT_STARTED';
+    // Open again locally, so that the write during the read really changes the record.
+    await m.db.update(s.taches).set({ faitAt: null });
+    await syncHubspot(m.db, createHubspotClient('change-me', { fetch: pendant }), {
+      pipelineId: 'default',
+    });
+    expect((await m.db.select().from(s.taches))[0]!.faitAt).not.toBeNull();
+  });
 });

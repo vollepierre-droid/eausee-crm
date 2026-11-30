@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { Db } from '../../db/index.js';
 import * as s from '../../db/schema.js';
@@ -73,6 +73,8 @@ export async function enregistrer(
   table: TableFiche,
   valeurs: Valeurs,
   repli: Record<string, unknown> = {},
+  // Moment the values were read from HubSpot, when they come from a sync.
+  luesLe?: Date,
 ): Promise<{ id: string; cree: boolean; change: boolean }> {
   const ou = and(eq(table.source, SOURCE), eq(table.sourceId, valeurs.sourceId));
   const [connue] = await tx
@@ -88,7 +90,11 @@ export async function enregistrer(
       .returning();
     return { id: creee!.id, cree: true, change: false };
   }
-  if (Object.keys(champs).length === 0) return { id: connue.id, cree: false, change: false };
+  // Written here after the read started: the answer in hand is older, the next pass will tell.
+  const perime = luesLe !== undefined && connue.updatedAt >= luesLe;
+  if (perime || Object.keys(champs).length === 0) {
+    return { id: connue.id, cree: false, change: false };
+  }
   const [apres] = await tx
     .update(table as typeof s.contacts)
     .set(champs)
@@ -176,6 +182,8 @@ export async function syncHubspot(
   const maintenant = (opts.now ?? (() => new Date()))();
   const rapport: SyncReport = { lus: 0, crees: 0, maj: 0, erreurs: [] };
 
+  let luesLe = new Date(0);
+
   // Reads every page first, then applies in one transaction: a failed read changes nothing.
   async function passer(
     type: string,
@@ -184,6 +192,12 @@ export async function syncHubspot(
     preparer: (tx: Tx) => Promise<Appliquer>,
     terminer?: (tx: Tx, objets: HsObject[]) => Promise<void>,
   ) {
+    // The database clock, which also dates local writes. Milliseconds: its text form with a
+    // short offset is not something JavaScript parses reliably.
+    const horloge = await db.execute<{ ms: string }>(
+      sql`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000) AS ms`,
+    );
+    luesLe = new Date(Number(horloge.rows[0]!.ms));
     const objets = await client.list(type, proprietes, associations);
     await db.transaction(async (tx) => {
       const appliquer = await preparer(tx);
@@ -214,7 +228,13 @@ export async function syncHubspot(
       PROPRIETES.companies,
       [],
       async () => (tx, o) =>
-        enregistrer(tx, s.entreprises, mapEntreprise(o), { nom: nomDeRepli('entreprise', o) }),
+        enregistrer(
+          tx,
+          s.entreprises,
+          mapEntreprise(o),
+          { nom: nomDeRepli('entreprise', o) },
+          luesLe,
+        ),
     );
 
     await passer('contacts', PROPRIETES.contacts, ['companies'], async (tx) => {
@@ -227,6 +247,7 @@ export async function syncHubspot(
           s.contacts,
           { ...valeurs, entrepriseId: cibles[0] ?? null },
           { nom: nomDeRepli('contact', o) },
+          luesLe,
         );
         await remplacerLiens(
           sp,
@@ -267,6 +288,7 @@ export async function syncHubspot(
               horsPipeline: false,
             },
             { titre: nomDeRepli('affaire', o), etape: 'inconnue' },
+            luesLe,
           );
           await remplacerLiens(
             sp,
@@ -332,6 +354,7 @@ export async function syncHubspot(
           s.taches,
           { ...mapTache(o), ...colonnes },
           { titre: nomDeRepli('tache', o) },
+          luesLe,
         );
         await remplacerRattachements(sp, 'tache', r.id, tous);
         return r;
@@ -344,7 +367,13 @@ export async function syncHubspot(
           const liens = await rattachements(tx);
           return async (sp, o) => {
             const { colonnes, tous } = liens(o);
-            const r = await enregistrer(sp, s.activites, { ...mapActivite(genre, o), ...colonnes });
+            const r = await enregistrer(
+              sp,
+              s.activites,
+              { ...mapActivite(genre, o), ...colonnes },
+              {},
+              luesLe,
+            );
             await remplacerRattachements(sp, 'activite', r.id, tous);
             return r;
           };
