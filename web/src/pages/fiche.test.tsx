@@ -21,6 +21,7 @@ const fiche = {
     rythmeJours: 30,
     refroidit: false,
     prochaineAction: { texte: 'Rappeler', date: '2026-12-02' },
+    prochaineActionSaisie: 'Rappeler',
   },
   personnes: [
     {
@@ -63,10 +64,14 @@ const fiche = {
   affaires: [],
 };
 
-const monter = (reponse: unknown = { simulation: false, id: 'a' }, statut = 200) => {
+const monter = (
+  reponse: unknown = { simulation: false, id: 'a' },
+  statut = 200,
+  donnees: unknown = fiche,
+) => {
   const ecriture = () => ({ statut, corps: reponse });
   const api = simulerApi({
-    'GET /api/organisations/a': fiche,
+    'GET /api/organisations/a': donnees,
     'PATCH /api/organisations/a': ecriture,
     'POST /api/contacts': ecriture,
     'POST /api/notes': ecriture,
@@ -175,5 +180,54 @@ describe('Fiche', () => {
     expect(items[1]!.textContent).toContain('Ancienne');
     expect(items[0]!.textContent).toContain('<img src=x onerror=alert(1)>');
     expect(items[0]!.querySelector('img')).toBeNull();
+  });
+
+  it('n’envoie que le champ modifié, jamais le titre d’une tâche', async () => {
+    const sansSaisie = {
+      ...fiche,
+      organisation: {
+        ...fiche.organisation,
+        prochaineAction: { texte: 'Relancer le devis', date: '2026-12-02' },
+        prochaineActionSaisie: null,
+      },
+    };
+    const api = monter(undefined, 200, sansSaisie);
+    await screen.findByRole('heading', { name: 'Cave Fictive' });
+    expect(prochaine().value).toBe('');
+    saisir('Rythme de contact (jours)', '45');
+    cliquer('Enregistrer');
+    await screen.findByText('Enregistré dans HubSpot.');
+    expect(api.appels.filter((a) => a.method === 'PATCH').map((a) => a.corps)).toEqual([
+      { rythmeContactJours: 45 },
+    ]);
+  });
+
+  it('n’écrit rien quand rien n’a changé', async () => {
+    const api = monter();
+    await screen.findByRole('heading', { name: 'Cave Fictive' });
+    cliquer('Enregistrer');
+    expect(await screen.findByText('Aucun changement à enregistrer.')).toBeTruthy();
+    expect(api.appels.filter((a) => a.method === 'PATCH')).toEqual([]);
+  });
+
+  it('en simulation, garde la note saisie', async () => {
+    monter({ simulation: true });
+    await screen.findByRole('heading', { name: 'Cave Fictive' });
+    saisir('Nouvelle note', 'Long compte rendu');
+    cliquer('Ajouter la note');
+    await screen.findByText('Simulation : rien n’a été écrit dans HubSpot.');
+    expect((screen.getByLabelText('Nouvelle note') as HTMLTextAreaElement).value).toBe(
+      'Long compte rendu',
+    );
+  });
+
+  it('en simulation, garde le formulaire de la personne', async () => {
+    monter({ simulation: true });
+    await screen.findByRole('heading', { name: 'Cave Fictive' });
+    cliquer('Ajouter une personne');
+    saisir('Prénom', 'Eden');
+    cliquer('Créer le contact');
+    await screen.findByText('Simulation : rien n’a été écrit dans HubSpot.');
+    expect((screen.getByLabelText('Prénom') as HTMLInputElement).value).toBe('Eden');
   });
 });

@@ -177,6 +177,13 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
 
     case 'affaire.etape': {
       const affaire = await connue(db, s.opportunites, operation.id);
+      const [locale] = await db
+        .select({ horsPipeline: s.opportunites.horsPipeline })
+        .from(s.opportunites)
+        .where(eq(s.opportunites.id, affaire.id));
+      if (locale?.horsPipeline) {
+        throw new ErreurDemande('Cette affaire n’est plus dans le pipeline HubSpot.');
+      }
       const toutes = await db.select().from(s.etapes);
       const etape = toutes.find((e) => e.id === operation.etape);
       if (!etape) throw new ErreurDemande('Étape inconnue.');

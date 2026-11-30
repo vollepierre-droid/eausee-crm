@@ -20,7 +20,12 @@ export type LigneOrganisation = {
   affairesGagnees: number;
 };
 export type Fiche = {
-  organisation: LigneOrganisation & { contexte: string | null; site: string | null };
+  organisation: LigneOrganisation & {
+    contexte: string | null;
+    site: string | null;
+    // The stored field alone: `prochaineAction` falls back to a task title.
+    prochaineActionSaisie: string | null;
+  };
   personnes: {
     id: string;
     nom: string;
@@ -63,7 +68,7 @@ export type Filtres = { domaine?: string; refroidit?: boolean; client?: boolean;
 
 // One user, a few thousand rows at most: read the tables and join in memory.
 async function charger(db: Db) {
-  const [entreprises, contacts, liens, activites, affaires, affaireLiens, taches] =
+  const [entreprises, contacts, liens, activites, affaires, affaireLiens, taches, rattaches] =
     await Promise.all([
       db.select().from(s.entreprises),
       db.select().from(s.contacts),
@@ -72,8 +77,11 @@ async function charger(db: Db) {
       db.select().from(s.opportunites),
       db.select().from(s.affaireEntreprises),
       db.select().from(s.taches),
+      db.select().from(s.rattachements),
     ]);
-  return { entreprises, contacts, liens, activites, affaires, affaireLiens, taches };
+  const parFiche = new Map<string, (typeof rattaches)[number][]>();
+  for (const r of rattaches) parFiche.set(r.ficheId, [...(parFiche.get(r.ficheId) ?? []), r]);
+  return { entreprises, contacts, liens, activites, affaires, affaireLiens, taches, parFiche };
 }
 type Tables = Awaited<ReturnType<typeof charger>>;
 
@@ -88,14 +96,21 @@ function autour(t: Tables, entrepriseId: string) {
   );
   const affaires = t.affaires.filter((a) => a.entrepriseId === entrepriseId || liees.has(a.id));
   const idsAffaires = new Set(affaires.map((a) => a.id));
+  // The single columns hold the primary link; the others are in `rattachements`.
   const concerne = (x: {
+    id: string;
     entrepriseId: string | null;
     contactId: string | null;
     opportuniteId: string | null;
   }) =>
     x.entrepriseId === entrepriseId ||
     (x.contactId !== null && idsPersonnes.has(x.contactId)) ||
-    (x.opportuniteId !== null && idsAffaires.has(x.opportuniteId));
+    (x.opportuniteId !== null && idsAffaires.has(x.opportuniteId)) ||
+    (t.parFiche.get(x.id) ?? []).some((r) =>
+      r.cible === 'entreprise'
+        ? r.cibleId === entrepriseId
+        : (r.cible === 'contact' ? idsPersonnes : idsAffaires).has(r.cibleId),
+    );
   return {
     personnes,
     affaires,
@@ -163,7 +178,12 @@ export async function ficheOrganisation(
   const labels = new Map((await db.select().from(s.etapes)).map((x) => [x.id, x.label]));
   const noms = new Map(a.personnes.map((p) => [p.id, p.nom]));
   return {
-    organisation: { ...ligne(t, e, maintenant), contexte: e.contexte, site: e.domaine },
+    organisation: {
+      ...ligne(t, e, maintenant),
+      contexte: e.contexte,
+      site: e.domaine,
+      prochaineActionSaisie: e.prochaineAction,
+    },
     personnes: a.personnes
       .sort((x, y) => x.nom.localeCompare(y.nom, 'fr'))
       .map((p) => ({
@@ -181,12 +201,15 @@ export async function ficheOrganisation(
       titre: x.titre,
       at: x.at.toISOString(),
       resume: x.resume,
-      personne: (x.contactId && noms.get(x.contactId)) || null,
+      personne:
+        [x.contactId, ...(t.parFiche.get(x.id) ?? []).map((r) => r.cibleId)]
+          .map((id) => (id ? noms.get(id) : undefined))
+          .find((nom) => nom !== undefined) ?? null,
     })),
     affaires: a.affaires.map((x) => ({
       id: x.id,
       titre: x.titre,
-      etape: labels.get(x.etape) ?? x.etape,
+      etape: x.horsPipeline ? 'Hors du pipeline' : (labels.get(x.etape) ?? x.etape),
       montant: x.montant,
       echeance: x.echeance,
     })),
@@ -205,7 +228,7 @@ export async function pipeline(db: Db, maintenant: Date): Promise<Pipeline> {
   return {
     etapes,
     affaires: ouvertes
-      .filter((a) => a.clos === null)
+      .filter((a) => a.clos === null && !a.horsPipeline)
       .map((a) => {
         const suite = prochaineAction({
           texte: a.prochaineEtape,

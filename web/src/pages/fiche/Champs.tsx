@@ -6,27 +6,35 @@ export function Champs({
   organisation,
   domaines,
   ecrire,
+  signaler,
 }: {
   organisation: Fiche['organisation'];
   domaines: string[];
   ecrire: Ecrire;
+  signaler(texte: string): void;
 }) {
   const serveur = () => ({
     domaine: organisation.domaine ?? '',
     rythme: organisation.rythmeJours?.toString() ?? '',
-    action: organisation.prochaineAction.texte ?? '',
+    action: organisation.prochaineActionSaisie ?? '',
   });
   const [saisie, setSaisie] = useState(serveur);
   const options = [
     ...new Set([...domaines, ...(organisation.domaine ? [organisation.domaine] : [])]),
   ];
+  // Only what the pilot changed is written: the rest may have moved in HubSpot meanwhile.
   const envoyer = async (e: FormEvent) => {
     e.preventDefault();
-    await ecrire(`/api/organisations/${organisation.id}`, 'PATCH', {
-      domaineRelation: saisie.domaine || null,
-      rythmeContactJours: saisie.rythme ? Number(saisie.rythme) : null,
-      prochaineAction: saisie.action || null,
-    });
+    const avant = serveur();
+    const modifies = {
+      ...(saisie.domaine !== avant.domaine ? { domaineRelation: saisie.domaine || null } : {}),
+      ...(saisie.rythme !== avant.rythme
+        ? { rythmeContactJours: saisie.rythme ? Number(saisie.rythme) : null }
+        : {}),
+      ...(saisie.action !== avant.action ? { prochaineAction: saisie.action || null } : {}),
+    };
+    if (!Object.keys(modifies).length) return signaler('Aucun changement à enregistrer.');
+    await ecrire(`/api/organisations/${organisation.id}`, 'PATCH', modifies);
   };
   return (
     <form className="carte" onSubmit={(e) => void envoyer(e)}>
@@ -56,6 +64,7 @@ export function Champs({
         <label className="champ">
           Prochaine action
           <input
+            placeholder={organisation.prochaineAction.texte ?? ''}
             value={saisie.action}
             onChange={(e) => setSaisie({ ...saisie, action: e.target.value })}
           />

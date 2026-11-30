@@ -128,6 +128,8 @@ describe('lectures', () => {
     expect(f.personnes).toMatchObject([{ nom: 'Lou Maquette' }]);
     expect(f.historique.map((h: { titre: string }) => h.titre)).toEqual(['Prévue', 'Ancien']);
     expect(f.historique[1].personne).toBe('Lou Maquette');
+    expect(f.organisation.prochaineActionSaisie).toBeNull();
+    expect(f.organisation.prochaineAction.texte).toBe('Rappeler');
     expect(f.affaires).toMatchObject([{ titre: 'Station', etape: 'Rendez-vous', montant: 1000 }]);
   });
 

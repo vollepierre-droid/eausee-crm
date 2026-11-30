@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { fauxHubspot } from '../../../test/faux-hubspot.js';
 import { createTestDb } from '../../../test/postgres.js';
 import * as s from '../../db/schema.js';
+import { listeOrganisations, pipeline } from '../../crm/lectures.js';
 import { createHubspotClient } from './client.js';
 import { syncHubspot } from './sync.js';
 
@@ -226,4 +227,61 @@ describe('synchronisation HubSpot', () => {
     expect(r.erreurs.join(' ')).toContain('absent');
     expect(await m.db.select().from(s.entreprises)).toHaveLength(0);
   });
+
+  it('prend la société principale, pas la première citée', async () => {
+    const m = await monter();
+    m.faux.objets('contacts')[0]!.associations = {
+      companies: {
+        results: [
+          { id: '2', type: 'contact_to_company_unlabeled' },
+          { id: '1', type: 'contact_to_company_unlabeled' },
+          { id: '1', type: 'contact_to_company' },
+        ],
+      },
+    };
+    await m.passer();
+    expect((await m.personne('10')).entrepriseId).toBe((await m.societe('1')).id);
+    const liens = await m.db.select().from(s.contactEntreprises);
+    expect(liens.find((l) => l.principal)!.entrepriseId).toBe((await m.societe('1')).id);
+    expect(liens).toHaveLength(2);
+  });
+
+  it('compte un échange pour chaque société et contact associés', async () => {
+    const m = await monter();
+    m.faux.objets('contacts').push({
+      id: '11',
+      properties: { firstname: 'Noa' },
+      associations: assoc('companies', '2'),
+    });
+    m.faux.objets('notes')[0]!.associations = assoc('contacts', '10', '11');
+    await m.passer();
+    const liste = await listeOrganisations(m.db, {}, new Date('2026-12-01T08:00:00Z'));
+    expect(liste.map((o) => o.dernierEchange)).toEqual([
+      '2026-11-03T09:00:00.000Z',
+      '2026-11-03T09:00:00.000Z',
+    ]);
+    // A removed association stops counting.
+    m.faux.objets('notes')[0]!.associations = assoc('contacts', '10');
+    await m.passer();
+    const apres = await listeOrganisations(m.db, {}, new Date('2026-12-01T08:00:00Z'));
+    expect(apres.filter((o) => o.dernierEchange)).toHaveLength(1);
+  });
+
+  it.each(['autre pipeline', 'archivée'])(
+    'retire du pipeline une affaire %s, sans la supprimer, et la remet à son retour',
+    async (cas) => {
+      const m = await monter();
+      await m.passer();
+      const original = { ...m.faux.objets('deals')[0]! };
+      if (cas === 'archivée') m.faux.objets('deals').splice(0, 1);
+      else m.faux.objets('deals')[0]!.properties = { ...original.properties, pipeline: 'autre' };
+      await m.passer();
+      expect(await m.db.select().from(s.opportunites)).toMatchObject([{ horsPipeline: true }]);
+      expect((await pipeline(m.db, new Date())).affaires).toEqual([]);
+      if (cas === 'archivée') m.faux.objets('deals').unshift(original);
+      else m.faux.objets('deals')[0]!.properties = original.properties;
+      await m.passer();
+      expect((await pipeline(m.db, new Date())).affaires).toHaveLength(1);
+    },
+  );
 });

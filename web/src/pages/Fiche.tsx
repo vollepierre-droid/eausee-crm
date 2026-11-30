@@ -21,7 +21,7 @@ export function Fiche({ id, domaines }: { id: string; domaines: string[] }) {
       setARafraichir(false);
     }
   }
-  const { message, ecrire } = useEcriture(() => {
+  const { message, ecrire, signaler } = useEcriture(() => {
     setARafraichir(true);
     relire();
   });
@@ -43,7 +43,13 @@ export function Fiche({ id, domaines }: { id: string; domaines: string[] }) {
           {message.texte}
         </p>
       )}
-      <Champs key={`${id}-${version}`} organisation={o} domaines={domaines} ecrire={ecrire} />
+      <Champs
+        key={`${id}-${version}`}
+        organisation={o}
+        domaines={domaines}
+        ecrire={ecrire}
+        signaler={signaler}
+      />
       <div className="deux">
         <div className="page">
           <section className="carte">

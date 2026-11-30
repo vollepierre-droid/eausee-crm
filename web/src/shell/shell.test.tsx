@@ -56,6 +56,22 @@ describe('coquille', () => {
     expect(alerte.textContent).toContain('01/12 09:00');
   });
 
+  it.each([
+    ['HubSpot a répondu 401', 'HUBSPOT_ACCESS_TOKEN'],
+    ['HubSpot a répondu 403', 'droits manquants'],
+    ['HubSpot a répondu 429', 'prochain passage'],
+    ['HubSpot injoignable : hors ligne', 'connexion Internet'],
+  ])('dit quoi faire pour « %s »', async (message, consigne) => {
+    avec({
+      ...etatSain,
+      sources: [
+        { source: 'hubspot', connecte: true, etat: 'erreur', dernierSucces: null, message },
+      ],
+    });
+    render(<App />);
+    expect((await screen.findByRole('alert')).textContent).toContain(consigne);
+  });
+
   it('dit que HubSpot n’est pas connecté', async () => {
     avec({
       ...etatSain,

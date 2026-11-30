@@ -199,6 +199,15 @@ describe('écritures ouvertes', () => {
 
 describe('refus avant tout appel', () => {
   const inconnu = '00000000-0000-0000-0000-000000000000';
+  it('affaire sortie du pipeline', async () => {
+    const m = await monter();
+    await m.db.update(s.opportunites).set({ horsPipeline: true });
+    await expect(m.faire({ op: 'affaire.etape', id: m.affaire, etape: 'gagnee' })).rejects.toThrow(
+      'plus dans le pipeline',
+    );
+    expect(m.faux.appels).toHaveLength(0);
+  });
+
   it.each<[string, (m: M) => Operation, string | null]>([
     ['étape inconnue', (m) => ({ op: 'affaire.etape', id: m.affaire, etape: 'zzz' }), 'x'],
     [

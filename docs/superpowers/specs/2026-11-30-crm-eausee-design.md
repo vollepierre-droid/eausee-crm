@@ -96,6 +96,7 @@ duplique pas. Une table `suppressions` garde les effacements pour l'échange.
 | `rendez_vous` | event_id, titre, debut, fin, lieu, lien_visio, participants, statut, tri, compte_rendu, compte_rendu_at |
 | liaisons | `affaire_contacts`, `affaire_entreprises`, `contact_entreprises`, `rdv_contacts`, `rdv_entreprises`, `rdv_affaires`, `rdv_liens` |
 | `etapes` | identifiant, label, ordre, clos, gagne, probabilite (copiées de HubSpot) |
+| `rattachements` | liens supplémentaires d’une tâche ou d’une activité (la fiche principale reste dans ses colonnes) |
 
 Pas de colonne `instance_id` : il n'y a qu'une instance.
 

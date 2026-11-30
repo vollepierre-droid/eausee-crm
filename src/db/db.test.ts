@@ -27,7 +27,7 @@ describe('migrations', () => {
 
   it('le schéma Drizzle correspond aux colonnes réelles', async () => {
     const tables = Object.values(schema).filter((t) => is(t, PgTable)) as PgTable[];
-    expect(tables.length).toBe(13);
+    expect(tables.length).toBe(14);
     for (const table of tables) {
       const r = await base.pool.query<{ column_name: string }>(
         'SELECT column_name FROM information_schema.columns WHERE table_name = $1',

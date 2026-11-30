@@ -62,6 +62,8 @@ export const opportunites = pgTable('opportunites', {
   prochaineEtape: text('prochaine_etape'),
   derniereActivite: instant('derniere_activite'),
   etapesDates: jsonb('etapes_dates').$type<Record<string, string>>().notNull().default({}),
+  // No longer in the configured HubSpot pipeline (moved or archived); the record is kept.
+  horsPipeline: boolean('hors_pipeline').notNull().default(false),
 });
 
 export const taches = pgTable('taches', {
@@ -143,4 +145,11 @@ export const etatsSources = pgTable('etats_sources', {
   derniereTentative: instant('derniere_tentative'),
   dernierSucces: instant('dernier_succes'),
   erreur: text('erreur'),
+});
+
+export const rattachements = pgTable('rattachements', {
+  objet: text('objet', { enum: ['tache', 'activite'] }).notNull(),
+  ficheId: uuid('fiche_id').notNull(),
+  cible: text('cible', { enum: ['entreprise', 'contact', 'affaire'] }).notNull(),
+  cibleId: uuid('cible_id').notNull(),
 });

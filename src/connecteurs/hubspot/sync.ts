@@ -40,13 +40,32 @@ async function identifiants(tx: Tx, table: TableFiche) {
   return new Map(lignes.map((l) => [l.sourceId as string, l.id]));
 }
 
-const lies = (o: HsObject, type: string, ids: Map<string, string>) => [
-  ...new Set(
-    (o.associations?.[type]?.results ?? [])
-      .map((r) => ids.get(String(r.id)))
-      .filter((id): id is string => !!id),
-  ),
-];
+// Local ids of the associated records, the primary one first: HubSpot lists a primary
+// association twice, once with a type ending in « _unlabeled » and once without.
+const lies = (o: HsObject, type: string, ids: Map<string, string>) => {
+  const secondaire = (r: { type: string }) => Number(r.type.endsWith('_unlabeled'));
+  return [
+    ...new Set(
+      [...(o.associations?.[type]?.results ?? [])]
+        .sort((a, b) => secondaire(a) - secondaire(b))
+        .map((r) => ids.get(String(r.id)))
+        .filter((id): id is string => !!id),
+    ),
+  ];
+};
+
+type Rattache = { cible: 'entreprise' | 'contact' | 'affaire'; cibleId: string };
+
+async function remplacerRattachements(
+  tx: Tx,
+  objet: 'tache' | 'activite',
+  ficheId: string,
+  cibles: Rattache[],
+) {
+  const t = s.rattachements;
+  await tx.delete(t).where(and(eq(t.objet, objet), eq(t.ficheId, ficheId)));
+  if (cibles.length) await tx.insert(t).values(cibles.map((c) => ({ objet, ficheId, ...c })));
+}
 
 // Inserts or updates one record. `repli` completes what an insert cannot do without.
 export async function enregistrer(
@@ -163,6 +182,7 @@ export async function syncHubspot(
     proprietes: string[],
     associations: string[],
     preparer: (tx: Tx) => Promise<Appliquer>,
+    terminer?: (tx: Tx, objets: HsObject[]) => Promise<void>,
   ) {
     const objets = await client.list(type, proprietes, associations);
     await db.transaction(async (tx) => {
@@ -180,6 +200,7 @@ export async function syncHubspot(
           rapport.erreurs.push(`${type} ${o.id} : ${texteErreur(cause)}`);
         }
       }
+      await terminer?.(tx, objets);
     });
   }
 
@@ -223,6 +244,8 @@ export async function syncHubspot(
       `hs_v2_date_entered_${e.id}`,
       `hs_date_entered_${e.id}`,
     ]);
+    const duPipeline = (o: HsObject) =>
+      !o.properties.pipeline || o.properties.pipeline === opts.pipelineId;
     await passer(
       'deals',
       [...PROPRIETES.deals, ...entrees],
@@ -231,14 +254,18 @@ export async function syncHubspot(
         const societes = await identifiants(tx, s.entreprises);
         const personnes = await identifiants(tx, s.contacts);
         return async (sp, o) => {
-          const pipeline = o.properties.pipeline;
-          if (pipeline && pipeline !== opts.pipelineId) return null;
+          if (!duPipeline(o)) return null;
           const cs = lies(o, 'companies', societes);
           const ps = lies(o, 'contacts', personnes);
           const r = await enregistrer(
             sp,
             s.opportunites,
-            { ...mapAffaire(o, etapes), entrepriseId: cs[0] ?? null, contactId: ps[0] ?? null },
+            {
+              ...mapAffaire(o, etapes),
+              entrepriseId: cs[0] ?? null,
+              contactId: ps[0] ?? null,
+              horsPipeline: false,
+            },
             { titre: nomDeRepli('affaire', o), etape: 'inconnue' },
           );
           await remplacerLiens(
@@ -258,36 +285,69 @@ export async function syncHubspot(
           return r;
         };
       },
+      // A deal moved to another pipeline or archived is marked, never deleted.
+      async (tx, objets) => {
+        const presentes = new Set(objets.filter(duPipeline).map((o) => o.id));
+        for (const [sourceId, id] of await identifiants(tx, s.opportunites)) {
+          if (!presentes.has(sourceId)) {
+            await tx
+              .update(s.opportunites)
+              .set({ horsPipeline: true })
+              .where(eq(s.opportunites.id, id));
+          }
+        }
+      },
     );
 
     const rattachements = async (tx: Tx) => {
       const societes = await identifiants(tx, s.entreprises);
       const personnes = await identifiants(tx, s.contacts);
       const affaires = await identifiants(tx, s.opportunites);
-      return (o: HsObject) => ({
-        entrepriseId: lies(o, 'companies', societes)[0] ?? null,
-        contactId: lies(o, 'contacts', personnes)[0] ?? null,
-        opportuniteId: lies(o, 'deals', affaires)[0] ?? null,
-      });
+      return (o: HsObject) => {
+        const parType = {
+          entreprise: lies(o, 'companies', societes),
+          contact: lies(o, 'contacts', personnes),
+          affaire: lies(o, 'deals', affaires),
+        };
+        return {
+          colonnes: {
+            entrepriseId: parType.entreprise[0] ?? null,
+            contactId: parType.contact[0] ?? null,
+            opportuniteId: parType.affaire[0] ?? null,
+          },
+          tous: (Object.keys(parType) as (keyof typeof parType)[]).flatMap((cible) =>
+            parType[cible].map((cibleId) => ({ cible, cibleId })),
+          ),
+        };
+      };
     };
     const cibles = ['companies', 'contacts', 'deals'];
 
     await passer('tasks', PROPRIETES.tasks, cibles, async (tx) => {
       const liens = await rattachements(tx);
-      return (sp, o) =>
-        enregistrer(
+      return async (sp, o) => {
+        const { colonnes, tous } = liens(o);
+        const r = await enregistrer(
           sp,
           s.taches,
-          { ...mapTache(o), ...liens(o) },
+          { ...mapTache(o), ...colonnes },
           { titre: nomDeRepli('tache', o) },
         );
+        await remplacerRattachements(sp, 'tache', r.id, tous);
+        return r;
+      };
     });
 
     for (const genre of ['notes', 'calls', 'meetings', 'emails'] satisfies TypeHistorique[]) {
       try {
         await passer(genre, PROPRIETES[genre], cibles, async (tx) => {
           const liens = await rattachements(tx);
-          return (sp, o) => enregistrer(sp, s.activites, { ...mapActivite(genre, o), ...liens(o) });
+          return async (sp, o) => {
+            const { colonnes, tous } = liens(o);
+            const r = await enregistrer(sp, s.activites, { ...mapActivite(genre, o), ...colonnes });
+            await remplacerRattachements(sp, 'activite', r.id, tous);
+            return r;
+          };
         });
       } catch (error) {
         // A scope the token lacks must not stop the rest.

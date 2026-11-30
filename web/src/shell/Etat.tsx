@@ -6,6 +6,14 @@ import { dateHeure } from '../format.js';
 
 export type EtatApp = { sources: EtatSource[]; ecritures: Verrous; domaines: string[] };
 
+function consigne(message: string | null): string {
+  if (message?.includes(' 401')) return 'Vérifiez HUBSPOT_ACCESS_TOKEN dans .env, puis relancez.';
+  if (message?.includes(' 403'))
+    return 'Ajoutez les droits manquants à l’application privée HubSpot.';
+  if (message?.includes('injoignable')) return 'Vérifiez la connexion Internet.';
+  return 'La lecture reprendra au prochain passage.';
+}
+
 function Bandeau({ s }: { s: EtatSource }) {
   const succes = s.dernierSucces
     ? `Dernière lecture réussie le ${dateHeure(s.dernierSucces)}.`
@@ -14,7 +22,7 @@ function Bandeau({ s }: { s: EtatSource }) {
   if (s.etat === 'erreur') {
     return (
       <p className="bandeau erreur" role="alert">
-        <strong>HubSpot en erreur.</strong> {s.message} {succes}
+        <strong>HubSpot en erreur.</strong> {s.message} {succes} {consigne(s.message)}
       </p>
     );
   }
