@@ -11,16 +11,16 @@ const base = createDb(config.databaseUrl);
 await migrate(base.pool);
 
 const hubspot = config.hubspot.token ? createHubspotClient(config.hubspot.token) : null;
-if (hubspot) {
-  demarrerPlanificateur(config.syncIntervalSec, async () => {
-    const r = await syncHubspot(base.db, hubspot, { pipelineId: config.hubspot.pipelineId });
-    // Counts only: logs never carry record contents.
-    console.log(
-      `HubSpot : ${r.lus} lues, ${r.crees} créées, ${r.maj} modifiées, ${r.erreurs.length} erreurs`,
-    );
-  });
-}
+const synchro = hubspot
+  ? demarrerPlanificateur(config.syncIntervalSec, async () => {
+      const r = await syncHubspot(base.db, hubspot, { pipelineId: config.hubspot.pipelineId });
+      // Counts only: logs never carry record contents.
+      console.log(
+        `HubSpot : ${r.lus} lues, ${r.crees} créées, ${r.maj} modifiées, ${r.erreurs.length} erreurs`,
+      );
+    })
+  : null;
 
-const app = buildApp({ config });
+const app = buildApp({ config, db: base.db, hubspot, synchro });
 await app.listen({ host: config.host, port: config.port });
 console.log(`Application sur http://${config.host}:${config.port}`);

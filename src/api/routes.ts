@@ -1,0 +1,162 @@
+import type { FastifyInstance } from 'fastify';
+import { z, ZodError } from 'zod';
+import type { Config } from '../config.js';
+import { HubspotError, type HubspotClient } from '../connecteurs/hubspot/client.js';
+import type { Planificateur } from '../connecteurs/hubspot/planificateur.js';
+import { ErreurDemande, executer, type Operation } from '../connecteurs/hubspot/write.js';
+import {
+  domainesConnus,
+  ficheOrganisation,
+  listeOrganisations,
+  pipeline,
+} from '../crm/lectures.js';
+import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
+import type { Db } from '../db/index.js';
+import { etatsSources } from '../db/schema.js';
+
+export type ApiDeps = {
+  config: Config;
+  db: Db;
+  hubspot: HubspotClient | null;
+  synchro: Planificateur | null;
+  now: () => Date;
+};
+export type EtatSource = {
+  source: 'hubspot';
+  connecte: boolean;
+  etat: 'a_jour' | 'erreur' | 'jamais';
+  dernierSucces: string | null;
+  message: string | null;
+};
+
+const uuid = z.uuid();
+const texte = z.string().max(2000).nullable().optional();
+const fiche = {
+  domaineRelation: texte,
+  rythmeContactJours: z.number().int().positive().nullable().optional(),
+  prochaineAction: texte,
+};
+const champsFiche = z.strictObject(fiche);
+const champsContact = z.strictObject({ ...fiche, fonction: texte, email: texte, telephone: texte });
+const nouveau = z.strictObject({
+  entrepriseId: uuid,
+  prenom: z.string().max(200),
+  nom: z.string().max(200),
+  champs: champsContact.default({}),
+});
+const note = z.strictObject({
+  cible: z.strictObject({ type: z.enum(['entreprise', 'contact', 'affaire']), id: uuid }),
+  texte: z.string().max(60_000),
+});
+const filtres = z.object({
+  domaine: z.string().optional(),
+  refroidit: z.literal('1').optional(),
+  client: z.literal('1').optional(),
+  q: z.string().optional(),
+});
+
+function identifiant(params: unknown): string {
+  const r = uuid.safeParse((params as { id?: unknown }).id);
+  if (!r.success) throw new ErreurDemande('Fiche inconnue.', 404);
+  return r.data;
+}
+
+async function etatHubspot(deps: ApiDeps): Promise<EtatSource> {
+  const [l] = await deps.db.select().from(etatsSources);
+  const connecte = deps.hubspot !== null;
+  const base = {
+    source: 'hubspot' as const,
+    connecte,
+    dernierSucces: l?.dernierSucces?.toISOString() ?? null,
+  };
+  if (!connecte) return { ...base, etat: 'jamais', message: 'HubSpot n’est pas connecté.' };
+  if (!l?.derniereTentative) return { ...base, etat: 'jamais', message: null };
+  const aJour = l.dernierSucces?.getTime() === l.derniereTentative.getTime();
+  return { ...base, etat: aJour ? 'a_jour' : 'erreur', message: l.erreur };
+}
+
+export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
+  const { db, config } = deps;
+  const etat = async () => ({
+    sources: [await etatHubspot(deps)],
+    ecritures: await ecrituresReelles(db, config),
+    domaines: await domainesConnus(db, config.domaines),
+  });
+  const ecrire = async (operation: Operation) => {
+    if (!deps.hubspot)
+      throw Object.assign(new Error('HubSpot n’est pas connecté.'), { statusCode: 503 });
+    const { reelles } = await ecrituresReelles(db, config);
+    return executer(
+      { db, client: deps.hubspot, reel: reelles, baseLegale: config.hubspot.baseLegale },
+      operation,
+    );
+  };
+
+  app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
+    const envoyer = (statut: number, message: string) =>
+      reply.code(statut).send({ error: message });
+    if (error instanceof ErreurDemande) return envoyer(error.status, error.message);
+    if (error instanceof ZodError) return envoyer(400, 'Demande invalide.');
+    if (error instanceof HubspotError || error.cause instanceof HubspotError) {
+      return envoyer(502, error.message);
+    }
+    if (error.statusCode && (error.statusCode < 500 || error.statusCode === 503)) {
+      return envoyer(error.statusCode, error.message);
+    }
+    console.error('Erreur interne :', error.message);
+    return envoyer(500, 'Erreur interne.');
+  });
+
+  app.get('/api/organisations', async (request) => {
+    const f = filtres.parse(request.query);
+    return listeOrganisations(
+      db,
+      { domaine: f.domaine, q: f.q, refroidit: f.refroidit === '1', client: f.client === '1' },
+      deps.now(),
+    );
+  });
+  app.get('/api/organisations/:id', async (request) => {
+    const r = await ficheOrganisation(db, identifiant(request.params), deps.now());
+    if (!r) throw new ErreurDemande('Fiche inconnue.', 404);
+    return r;
+  });
+  app.get('/api/pipeline', async () => pipeline(db, deps.now()));
+  app.get('/api/etat', etat);
+
+  app.patch('/api/organisations/:id', async (request) =>
+    ecrire({
+      op: 'entreprise.modifier',
+      id: identifiant(request.params),
+      champs: champsFiche.parse(request.body),
+    }),
+  );
+  app.post('/api/contacts', async (request) =>
+    ecrire({ op: 'contact.creer', ...nouveau.parse(request.body) }),
+  );
+  app.patch('/api/contacts/:id', async (request) =>
+    ecrire({
+      op: 'contact.modifier',
+      id: identifiant(request.params),
+      champs: champsContact.parse(request.body),
+    }),
+  );
+  app.post('/api/affaires/:id/etape', async (request) => {
+    const { etape } = z.strictObject({ etape: z.string() }).parse(request.body);
+    return ecrire({ op: 'affaire.etape', id: identifiant(request.params), etape });
+  });
+  app.post('/api/notes', async (request) =>
+    ecrire({ op: 'note.creer', ...note.parse(request.body) }),
+  );
+
+  app.put('/api/reglages/ecritures', async (request) => {
+    const { actif } = z.strictObject({ actif: z.boolean() }).parse(request.body);
+    await reglerEcritures(db, actif);
+    return ecrituresReelles(db, config);
+  });
+  app.post('/api/synchro', async () => {
+    if (!deps.synchro)
+      throw Object.assign(new Error('HubSpot n’est pas connecté.'), { statusCode: 503 });
+    await deps.synchro.maintenant();
+    return etat();
+  });
+}
