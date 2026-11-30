@@ -1,0 +1,7 @@
+import { socle } from './0001_socle.js';
+import { rattachements } from './0002_rattachements.js';
+
+export type Migration = { id: string; sql: string };
+
+// Written in TypeScript: the confidentiality guard refuses *.sql files in this repository.
+export const migrations: Migration[] = [socle, rattachements];

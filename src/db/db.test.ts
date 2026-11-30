@@ -1,0 +1,102 @@
+import { eq, getTableName, is } from 'drizzle-orm';
+import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestDb } from '../../test/postgres.js';
+import { migrate } from './migrate.js';
+import * as schema from './schema.js';
+
+let base: Awaited<ReturnType<typeof createTestDb>>;
+beforeAll(async () => {
+  base = await createTestDb();
+});
+afterAll(() => base.close());
+
+const pause = () => new Promise((r) => setTimeout(r, 5));
+
+async function contact(nom: string) {
+  const [c] = await base.db.insert(schema.contacts).values({ nom }).returning();
+  return c!;
+}
+const relire = async (id: string) =>
+  (await base.db.select().from(schema.contacts).where(eq(schema.contacts.id, id)))[0]!;
+
+describe('migrations', () => {
+  it('rejoue sans effet', async () => {
+    expect(await migrate(base.pool)).toEqual([]);
+  });
+
+  it('le schéma Drizzle correspond aux colonnes réelles', async () => {
+    const tables = Object.values(schema).filter((t) => is(t, PgTable)) as PgTable[];
+    expect(tables.length).toBe(14);
+    for (const table of tables) {
+      const r = await base.pool.query<{ column_name: string }>(
+        'SELECT column_name FROM information_schema.columns WHERE table_name = $1',
+        [getTableName(table)],
+      );
+      const reelles = r.rows.map((l) => l.column_name).sort();
+      const declarees = getTableConfig(table)
+        .columns.map((c) => c.name)
+        .sort();
+      expect({ table: getTableName(table), colonnes: declarees }).toEqual({
+        table: getTableName(table),
+        colonnes: reelles,
+      });
+    }
+  });
+});
+
+describe('déclencheurs', () => {
+  it('une mise à jour identique ne change pas updated_at, une réelle l’avance', async () => {
+    const c = await contact('Camille Exemple');
+    await pause();
+    await base.db
+      .update(schema.contacts)
+      .set({ nom: 'Camille Exemple' })
+      .where(eq(schema.contacts.id, c.id));
+    expect((await relire(c.id)).updatedAt).toEqual(c.updatedAt);
+    await base.db
+      .update(schema.contacts)
+      .set({ fonction: 'Gérance' })
+      .where(eq(schema.contacts.id, c.id));
+    expect((await relire(c.id)).updatedAt.getTime()).toBeGreaterThan(c.updatedAt.getTime());
+  });
+
+  it('trace une suppression', async () => {
+    const c = await contact('Noa Prototype');
+    await base.db.delete(schema.contacts).where(eq(schema.contacts.id, c.id));
+    const s = await base.db
+      .select()
+      .from(schema.suppressions)
+      .where(eq(schema.suppressions.ficheId, c.id));
+    expect(s).toMatchObject([{ objet: 'contact', ficheId: c.id }]);
+  });
+
+  it('une liaison ou une adresse ajoutée ou retirée touche le contact', async () => {
+    const c = await contact('Lou Maquette');
+    const [e] = await base.db
+      .insert(schema.entreprises)
+      .values({ nom: 'Cave Fictive' })
+      .returning();
+    await pause();
+    await base.db
+      .insert(schema.contactEntreprises)
+      .values({ contactId: c.id, entrepriseId: e!.id });
+    const apres = await relire(c.id);
+    expect(apres.updatedAt.getTime()).toBeGreaterThan(c.updatedAt.getTime());
+    await pause();
+    await base.db
+      .insert(schema.contactEmails)
+      .values({ contactId: c.id, email: 'lou@example.com' });
+    const encore = await relire(c.id);
+    expect(encore.updatedAt.getTime()).toBeGreaterThan(apres.updatedAt.getTime());
+    await pause();
+    await base.db.delete(schema.contactEmails).where(eq(schema.contactEmails.contactId, c.id));
+    expect((await relire(c.id)).updatedAt.getTime()).toBeGreaterThan(encore.updatedAt.getTime());
+  });
+
+  it('refuse un doublon source/source_id', async () => {
+    const fiche = { nom: 'Doublon Démo', source: 'hubspot', sourceId: '1' };
+    await base.db.insert(schema.contacts).values(fiche);
+    await expect(base.db.insert(schema.contacts).values(fiche)).rejects.toThrow();
+  });
+});

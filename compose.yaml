@@ -1,0 +1,48 @@
+name: eausee-crm
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_DB: eausee_crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?À définir dans .env}
+    volumes:
+      # Postgres 18 images keep their data under /var/lib/postgresql/18/docker.
+      - donnees:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U crm -d eausee_crm']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Password passed apart so that no address with credentials is ever written.
+      DATABASE_URL: postgresql://crm@db:5432/eausee_crm
+      PGPASSWORD: ${POSTGRES_PASSWORD:?À définir dans .env}
+      HOST: 0.0.0.0
+      APP_PORT: 4600
+      REAL_WRITES: ${REAL_WRITES:-off}
+      HUBSPOT_ACCESS_TOKEN: ${HUBSPOT_ACCESS_TOKEN:-}
+      HUBSPOT_PIPELINE_ID: ${HUBSPOT_PIPELINE_ID:-default}
+      HUBSPOT_BASE_LEGALE: ${HUBSPOT_BASE_LEGALE:-}
+      SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-300}
+      DOMAINES: ${DOMAINES:-}
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4600/health']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    ports:
+      # Local only: the application has no accounts.
+      - '127.0.0.1:${APP_PORT:-4600}:4600'
+
+volumes:
+  donnees:

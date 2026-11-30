@@ -1,0 +1,229 @@
+import { eq } from 'drizzle-orm';
+import type { Db } from '../../db/index.js';
+import * as s from '../../db/schema.js';
+import type { HsObject, HubspotClient } from './client.js';
+import { mapActivite, mapAffaire, mapContact, mapEntreprise, nomDeRepli } from './mapping.js';
+import { enregistrer, remplacerAdresses, SOURCE } from './sync.js';
+
+export type ChampsFiche = {
+  domaineRelation?: string | null;
+  rythmeContactJours?: number | null;
+  prochaineAction?: string | null;
+};
+export type ChampsContact = ChampsFiche & {
+  fonction?: string | null;
+  email?: string | null;
+  telephone?: string | null;
+};
+export type CibleNote = { type: 'entreprise' | 'contact' | 'affaire'; id: string };
+export type Operation =
+  | { op: 'entreprise.modifier'; id: string; champs: ChampsFiche }
+  | { op: 'contact.modifier'; id: string; champs: ChampsContact }
+  | {
+      op: 'contact.creer';
+      entrepriseId: string;
+      prenom: string;
+      nom: string;
+      champs: ChampsContact;
+    }
+  | { op: 'affaire.etape'; id: string; etape: string }
+  | { op: 'note.creer'; cible: CibleNote; texte: string };
+export type Resultat = { simulation: true } | { simulation: false; id: string };
+export type Contexte = { db: Db; client: HubspotClient; reel: boolean; baseLegale: string | null };
+
+export class ErreurDemande extends Error {
+  constructor(
+    message: string,
+    readonly status: 400 | 404 = 400,
+  ) {
+    super(message);
+  }
+}
+
+const NOMS: Record<keyof ChampsContact, string> = {
+  domaineRelation: 'eausee_domaine',
+  rythmeContactJours: 'eausee_rythme_contact',
+  prochaineAction: 'eausee_prochaine_action',
+  fonction: 'jobtitle',
+  email: 'email',
+  telephone: 'phone',
+};
+
+function proprietes(champs: ChampsContact): Record<string, string> {
+  const rythme = champs.rythmeContactJours;
+  if (rythme != null && !(Number.isInteger(rythme) && rythme > 0)) {
+    throw new ErreurDemande('Le rythme de contact est un nombre de jours positif.');
+  }
+  return Object.fromEntries(
+    Object.entries(champs)
+      .filter(([, v]) => v !== undefined)
+      .map(([cle, v]) => [NOMS[cle as keyof ChampsContact], v === null ? '' : String(v)]),
+  );
+}
+
+// HubSpot answers with more or fewer properties than sent: only the sent ones are applied.
+const reponse = (o: HsObject, envoyees: Record<string, string>): HsObject => ({
+  id: o.id,
+  properties: Object.fromEntries(
+    Object.keys(envoyees).map((k) => [k, o.properties[k] ?? envoyees[k]]),
+  ),
+});
+
+type TableCible = typeof s.entreprises | typeof s.contacts | typeof s.opportunites;
+const CIBLES = {
+  entreprise: { table: s.entreprises, hs: 'companies', colonne: 'entrepriseId' },
+  contact: { table: s.contacts, hs: 'contacts', colonne: 'contactId' },
+  affaire: { table: s.opportunites, hs: 'deals', colonne: 'opportuniteId' },
+} as const;
+
+async function connue(db: Db, table: TableCible, id: string) {
+  const [ligne] = await db
+    .select({ id: table.id, source: table.source, sourceId: table.sourceId })
+    .from(table)
+    .where(eq(table.id, id));
+  if (!ligne) throw new ErreurDemande('Fiche inconnue.', 404);
+  if (ligne.source !== SOURCE || !ligne.sourceId) {
+    throw new ErreurDemande('Cette fiche ne vient pas de HubSpot.');
+  }
+  return { id: ligne.id, sourceId: ligne.sourceId };
+}
+
+const echapper = (t: string) =>
+  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
+
+export async function executer(ctx: Contexte, operation: Operation): Promise<Resultat> {
+  const { db, client } = ctx;
+  const associer = (de: string, id: string, vers: string, cible: string) =>
+    client.request('PUT', `/crm/v4/objects/${de}/${id}/associations/default/${vers}/${cible}`);
+
+  switch (operation.op) {
+    case 'entreprise.modifier':
+    case 'contact.modifier': {
+      const societe = operation.op === 'entreprise.modifier';
+      const fiche = await connue(db, societe ? s.entreprises : s.contacts, operation.id);
+      const envoi = proprietes(operation.champs);
+      if (!Object.keys(envoi).length) throw new ErreurDemande('Rien à modifier.');
+      if (!ctx.reel) return { simulation: true };
+      const o = await client.request<HsObject>(
+        'PATCH',
+        `/crm/v3/objects/${societe ? 'companies' : 'contacts'}/${fiche.sourceId}`,
+        { properties: envoi },
+      );
+      await db.transaction(async (tx) => {
+        if (societe) {
+          await enregistrer(tx, s.entreprises, mapEntreprise(reponse(o, envoi)));
+        } else {
+          // Other addresses are unknown here: the next sync brings the list.
+          const valeurs = mapContact(reponse(o, envoi));
+          delete valeurs.adresses;
+          await enregistrer(tx, s.contacts, valeurs);
+        }
+      });
+      return { simulation: false, id: fiche.id };
+    }
+
+    case 'contact.creer': {
+      const entreprise = await connue(db, s.entreprises, operation.entrepriseId);
+      const prenom = operation.prenom.trim();
+      const nom = operation.nom.trim();
+      if (!prenom && !nom) throw new ErreurDemande('Indiquez un prénom ou un nom.');
+      if (!ctx.baseLegale) {
+        throw new ErreurDemande('Aucune base légale réglée (HUBSPOT_BASE_LEGALE).');
+      }
+      const saisis = Object.fromEntries(
+        Object.entries(proprietes(operation.champs)).filter(([, v]) => v !== ''),
+      );
+      const envoi = {
+        ...(prenom ? { firstname: prenom } : {}),
+        ...(nom ? { lastname: nom } : {}),
+        ...saisis,
+        hs_legal_basis: ctx.baseLegale,
+      };
+      if (!ctx.reel) return { simulation: true };
+      const o = await client.request<HsObject>('POST', '/crm/v3/objects/contacts', {
+        properties: envoi,
+      });
+      const cree = reponse(o, envoi);
+      const { adresses = [], ...valeurs } = mapContact(cree);
+      const enregistre = (entrepriseId: string | null) =>
+        db.transaction(async (tx) => {
+          const r = await enregistrer(
+            tx,
+            s.contacts,
+            { ...valeurs, ...(entrepriseId ? { entrepriseId } : {}) },
+            { nom: nomDeRepli('contact', cree) },
+          );
+          await remplacerAdresses(tx, r.id, adresses, valeurs.email);
+          if (entrepriseId) {
+            await tx
+              .insert(s.contactEntreprises)
+              .values({ contactId: r.id, entrepriseId, principal: true, source: SOURCE })
+              .onConflictDoNothing();
+          }
+          return r.id;
+        });
+      try {
+        await associer('contacts', o.id, 'companies', entreprise.sourceId);
+      } catch (error) {
+        // The contact exists in HubSpot: keep it, and say what is missing.
+        await enregistre(null);
+        const cause = error instanceof Error ? error.message : String(error);
+        throw new Error(`Contact créé mais non rattaché à l’organisation. ${cause}`, {
+          cause: error,
+        });
+      }
+      return { simulation: false, id: await enregistre(entreprise.id) };
+    }
+
+    case 'affaire.etape': {
+      const affaire = await connue(db, s.opportunites, operation.id);
+      const [locale] = await db
+        .select({ horsPipeline: s.opportunites.horsPipeline })
+        .from(s.opportunites)
+        .where(eq(s.opportunites.id, affaire.id));
+      if (locale?.horsPipeline) {
+        throw new ErreurDemande('Cette affaire n’est plus dans le pipeline HubSpot.');
+      }
+      const toutes = await db.select().from(s.etapes);
+      const etape = toutes.find((e) => e.id === operation.etape);
+      if (!etape) throw new ErreurDemande('Étape inconnue.');
+      if (!ctx.reel) return { simulation: true };
+      const envoi = { dealstage: etape.id };
+      const o = await client.request<HsObject>(
+        'PATCH',
+        `/crm/v3/objects/deals/${affaire.sourceId}`,
+        { properties: envoi },
+      );
+      const clos = !etape.clos ? null : etape.gagne ? ('gagne' as const) : ('perdu' as const);
+      await db.transaction((tx) =>
+        enregistrer(tx, s.opportunites, { ...mapAffaire(reponse(o, envoi), toutes), clos }),
+      );
+      return { simulation: false, id: affaire.id };
+    }
+
+    case 'note.creer': {
+      const texte = operation.texte.trim();
+      if (!texte) throw new ErreurDemande('La note est vide.');
+      const regle = CIBLES[operation.cible.type];
+      const cible = await connue(db, regle.table, operation.cible.id);
+      if (!ctx.reel) return { simulation: true };
+      const envoi = { hs_note_body: echapper(texte), hs_timestamp: new Date().toISOString() };
+      const o = await client.request<HsObject>('POST', '/crm/v3/objects/notes', {
+        properties: envoi,
+      });
+      try {
+        await associer('notes', o.id, regle.hs, cible.sourceId);
+      } catch (error) {
+        const cause = error instanceof Error ? error.message : String(error);
+        throw new Error(`Note créée mais non rattachée à la fiche. ${cause}`, { cause: error });
+      }
+      const r = await db.transaction((tx) =>
+        enregistrer(tx, s.activites, {
+          ...mapActivite('notes', reponse(o, envoi)),
+          [regle.colonne]: cible.id,
+        }),
+      );
+      return { simulation: false, id: r.id };
+    }
+  }
+}
