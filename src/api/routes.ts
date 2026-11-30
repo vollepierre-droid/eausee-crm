@@ -116,7 +116,13 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       throw Object.assign(new Error('HubSpot n’est pas connecté.'), { statusCode: 503 });
     const { reelles } = await ecrituresReelles(db, config);
     return executer(
-      { db, client: deps.hubspot, reel: reelles, baseLegale: config.hubspot.baseLegale },
+      {
+        db,
+        client: deps.hubspot,
+        reel: reelles,
+        baseLegale: config.hubspot.baseLegale,
+        proprietaire: config.hubspot.proprietaire,
+      },
       operation,
     );
   };

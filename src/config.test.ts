@@ -11,7 +11,7 @@ describe('loadConfig', () => {
       port: 4600,
       realWrites: false,
       syncIntervalSec: 300,
-      hubspot: { token: null, pipelineId: 'default', baseLegale: null },
+      hubspot: { token: null, pipelineId: 'default', baseLegale: null, proprietaire: null },
     });
     expect(c.domaines).toHaveLength(6);
   });

@@ -13,16 +13,14 @@ export type Bloc = { tacheId: string; debut: Minutes; fin: Minutes };
 
 const RANG = { haute: 0, moyenne: 1, basse: 2 } as const;
 
-// Overdue first (oldest first), then priority, due day, identifier.
+// Overdue first, then priority, due day, identifier.
 function comparer(jour: string) {
   return (a: Element, b: Element) => {
     const retard = (e: Element) => Number(!(e.echeanceJour !== null && e.echeanceJour < jour));
     const priorite = (e: Element) => (e.priorite ? RANG[e.priorite] : 3);
     const echeance = (e: Element) => e.echeanceJour ?? '9999-99-99';
-    const ancien = retard(a) === 0 && retard(b) === 0 ? echeance(a).localeCompare(echeance(b)) : 0;
     return (
       retard(a) - retard(b) ||
-      ancien ||
       priorite(a) - priorite(b) ||
       echeance(a).localeCompare(echeance(b)) ||
       a.id.localeCompare(b.id)
@@ -57,14 +55,18 @@ export function planifier(e: {
   const deja = new Set(e.figes.map((b) => b.tacheId));
   const aPlacer = e.elements.filter((x) => !deja.has(x.id)).sort(comparer(e.jour));
   const libres = estOuvre(e.jour)
-    ? retirer(reglage.plages, [
-        { debut: 0, fin: e.depuis },
-        ...reglage.protegees,
-        reglage.pause,
-        reglage.bilan,
-        ...e.rdv.map((r) => ({ debut: r.debut, fin: r.fin + reglage.margeApresRdv })),
-        ...e.figes,
-      ])
+    ? // Copies: placing shortens these ranges, and the settings are shared by every computation.
+      retirer(
+        reglage.plages.map((p) => ({ ...p })),
+        [
+          { debut: 0, fin: e.depuis },
+          ...reglage.protegees,
+          reglage.pause,
+          reglage.bilan,
+          ...e.rdv.map((r) => ({ debut: r.debut, fin: r.fin + reglage.margeApresRdv })),
+          ...e.figes,
+        ],
+      )
     : [];
   const blocs: Bloc[] = [...e.figes];
   const nonPlaces: Element[] = [];

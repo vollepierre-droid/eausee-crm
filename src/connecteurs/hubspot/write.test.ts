@@ -42,8 +42,12 @@ async function monter() {
     { id: 'rdv', label: 'Rendez-vous', ordre: 0 },
     { id: 'gagnee', label: 'Gagnée', ordre: 1, clos: true, gagne: true },
   ]);
-  const faire = (op: Operation, reel = true, baseLegale: string | null = 'Base de test') =>
-    executer({ db, client, reel, baseLegale }, op);
+  const faire = (
+    op: Operation,
+    reel = true,
+    baseLegale: string | null = 'Base de test',
+    proprietaire: string | null = null,
+  ) => executer({ db, client, reel, baseLegale, proprietaire }, op);
   faux
     .objets('tasks')
     .push({ id: '30', properties: { hs_task_subject: 'Rappeler', hs_task_status: 'NOT_STARTED' } });
@@ -290,6 +294,20 @@ describe('tâches', () => {
       properties: { hs_timestamp: '2026-12-02T08:30:00.000Z' },
     });
     expect((await lire(m)).echeance).toEqual(new Date('2026-12-02T08:30:00Z'));
+  });
+
+  it('attribue la tâche créée au propriétaire réglé', async () => {
+    const m = await monter();
+    const op: Operation = {
+      op: 'tache.creer',
+      titre: 'Préparer',
+      type: 'tache',
+      echeance: '2026-12-03T09:00:00.000Z',
+    };
+    await m.faire(op, true, null, '4242');
+    expect(m.faux.appels[0]!.body).toMatchObject({ properties: { hubspot_owner_id: '4242' } });
+    await m.faire(op);
+    expect(JSON.stringify(m.faux.appels[1]!.body)).not.toContain('hubspot_owner_id');
   });
 
   it('crée une tâche associée', async () => {

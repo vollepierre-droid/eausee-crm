@@ -79,7 +79,8 @@ export async function ecrireBlocs(
   const enTrop: Evenement[] = [];
   for (const ev of existants) {
     const tache = ev.extendedProperties?.private?.tacheId;
-    if (!tache) continue;
+    // A past event stays as it is: the same task placed later gets a new one.
+    if (!tache || passe(ev.end?.dateTime)) continue;
     if (parTache.has(tache)) enTrop.push(ev);
     else parTache.set(tache, ev);
   }
@@ -107,13 +108,12 @@ export async function ecrireBlocs(
       connu.summary === bloc.titre &&
       Date.parse(connu.start?.dateTime ?? '') === debut.getTime() &&
       Date.parse(connu.end?.dateTime ?? '') === fin.getTime();
-    if (identique || passe(connu.end?.dateTime)) continue;
+    if (identique) continue;
     await client.request('PATCH', `${base}/${encodeURIComponent(connu.id)}${sansEnvoi}`, corps);
     bilan.modifies += 1;
   }
 
   for (const ev of [...parTache.values(), ...enTrop]) {
-    if (passe(ev.end?.dateTime)) continue;
     await client.request('DELETE', `${base}/${encodeURIComponent(ev.id)}${sansEnvoi}`);
     bilan.retires += 1;
   }

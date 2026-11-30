@@ -46,7 +46,13 @@ export type Operation =
       contactId?: string | undefined;
     };
 export type Resultat = { simulation: true } | { simulation: false; id: string };
-export type Contexte = { db: Db; client: HubspotClient; reel: boolean; baseLegale: string | null };
+export type Contexte = {
+  db: Db;
+  client: HubspotClient;
+  reel: boolean;
+  baseLegale: string | null;
+  proprietaire?: string | null;
+};
 
 export class ErreurDemande extends Error {
   constructor(
@@ -291,6 +297,8 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
         hs_task_type: TYPES_HUBSPOT[operation.type],
         hs_timestamp: echeance,
         hs_task_status: 'NOT_STARTED',
+        // Without an owner, the task is missing from the HubSpot task list of its author.
+        ...(ctx.proprietaire ? { hubspot_owner_id: ctx.proprietaire } : {}),
       };
       const o = await client.request<HsObject>('POST', '/crm/v3/objects/tasks', {
         properties: envoi,

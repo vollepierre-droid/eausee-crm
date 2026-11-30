@@ -76,14 +76,24 @@ describe('blocs dans l’agenda séparé', () => {
     expect(m.secondaire()).toHaveLength(1);
   });
 
-  it('ne touche plus un bloc passé', async () => {
+  it('ne touche plus un bloc passé, et écrit la tâche replacée plus tard', async () => {
     const m = await monter();
     await m.ecrire([bloc('a')]);
     const apres = new Date('2026-12-01T12:00:00Z');
     expect(await m.ecrire([], { maintenant: apres })).toMatchObject({ retires: 0 });
-    expect(await m.ecrire([bloc('a', h(15), h(15, 20))], { maintenant: apres })).toMatchObject({
+    const replace = [bloc('a', h(15), h(15, 20))];
+    expect(await m.ecrire(replace, { maintenant: apres })).toMatchObject({
+      modifies: 0,
+      crees: 1,
+    });
+    const heures = (m.secondaire() as unknown as { start: { dateTime: string } }[]).map(
+      (e) => e.start.dateTime,
+    );
+    expect(heures).toEqual(['2026-12-01T09:00:00.000Z', '2026-12-01T14:00:00.000Z']);
+    expect(await m.ecrire(replace, { maintenant: apres })).toMatchObject({
       modifies: 0,
       crees: 0,
+      retires: 0,
     });
   });
 

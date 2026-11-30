@@ -5,7 +5,12 @@ export type Config = {
   host: string;
   port: number;
   realWrites: boolean;
-  hubspot: { token: string | null; pipelineId: string; baseLegale: string | null };
+  hubspot: {
+    token: string | null;
+    pipelineId: string;
+    baseLegale: string | null;
+    proprietaire: string | null;
+  };
   syncIntervalSec: number;
   domaines: string[];
   google: {
@@ -36,6 +41,7 @@ const schema = z.object({
   HUBSPOT_ACCESS_TOKEN: texte,
   HUBSPOT_PIPELINE_ID: texte,
   HUBSPOT_BASE_LEGALE: texte,
+  HUBSPOT_PROPRIETAIRE_ID: texte,
   SYNC_INTERVAL_SECONDS: entier(300),
   DOMAINES: texte,
   GOOGLE_CLIENT_ID: texte,
@@ -63,6 +69,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       token: v.HUBSPOT_ACCESS_TOKEN || null,
       pipelineId: v.HUBSPOT_PIPELINE_ID || 'default',
       baseLegale: v.HUBSPOT_BASE_LEGALE || null,
+      proprietaire: v.HUBSPOT_PROPRIETAIRE_ID || null,
     },
     syncIntervalSec: v.SYNC_INTERVAL_SECONDS,
     domaines: (v.DOMAINES || DOMAINES)

@@ -38,6 +38,23 @@ describe('placement', () => {
     ]);
   });
 
+  it('fait passer un retard prioritaire avant un retard plus ancien', () => {
+    const r = plan([
+      el('vieuxBas', { priorite: 'basse', echeanceJour: '2026-11-20' }),
+      el('recentHaut', { priorite: 'haute', echeanceJour: '2026-11-27' }),
+    ]);
+    expect(r.blocs.map((b) => b.tacheId)).toEqual(['recentHaut', 'vieuxBas']);
+  });
+
+  it('ne modifie pas le réglage partagé d’un calcul à l’autre', () => {
+    // No protected slot cuts the first range: it is handed as it is to the placement.
+    const libre = { ...structuredClone(reglage), protegees: [] };
+    const avant = structuredClone(libre);
+    const premier = plan([el('a'), el('b')], { reglage: libre });
+    expect(libre).toEqual(avant);
+    expect(plan([el('a'), el('b')], { reglage: libre })).toEqual(premier);
+  });
+
   it('ne place rien en plage protégée, pause ou bilan', () => {
     const r = plan(Array.from({ length: 20 }, (_, i) => el(String(i).padStart(2, '0'))));
     expect(r.blocs[0]!.debut).toBe(h(9, 30));
