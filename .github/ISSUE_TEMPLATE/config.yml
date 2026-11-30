@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Signaler une fuite ou une faille de sécurité
+    url: https://github.com/vollepierre-droid/eausee-crm/blob/main/SECURITY.md
+    about: Ne jamais ouvrir d'issue publique pour une fuite ou une faille.

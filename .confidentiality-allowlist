@@ -1,0 +1,16 @@
+# Motifs (regex Python) autorisés malgré le contrôle de confidentialité.
+# Chaque ajout doit être justifié dans la pull request.
+
+# E-mails fictifs ou techniques
+@example\.(com|org|net|fr)$
+\.(test|invalid|localhost|example)$
+@users\.noreply\.github\.com$
+# Adresse de contact publique d'EAUSEE
+^contact@eausee\.fr$
+
+# Téléphones : plages réservées à la fiction (ARCEP)
+^(\+33\s?|0033\s?|0)1[\s.-]?99[\s.-]?00
+^(\+33\s?|0033\s?|0)6[\s.-]?39[\s.-]?98
+
+# Identifiants factices des fichiers d'exemple
+change-?me

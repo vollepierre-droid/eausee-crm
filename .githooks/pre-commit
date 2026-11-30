@@ -1,0 +1,3 @@
+#!/bin/sh
+# Bloque le commit si des informations confidentielles sont détectées.
+exec python3 "$(git rev-parse --show-toplevel)/scripts/check_confidentiality.py"

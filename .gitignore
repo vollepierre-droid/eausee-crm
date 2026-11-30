@@ -1,0 +1,61 @@
+# --- Secrets et configuration locale ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+secrets/
+config/local/
+config/production/
+
+# --- Liste privée des termes interdits (noms de clients, etc.) ---
+.confidentiality-denylist
+
+# --- Données réelles, exports et sauvegardes ---
+data/
+exports/
+imports/
+backups/
+dumps/
+*.sql
+*.dump
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.ods
+*.vcf
+*.eml
+*.msg
+*.mbox
+*.pst
+*.pdf
+*.doc
+*.docx
+!tests/fixtures/**
+
+# --- Journaux ---
+logs/
+*.log
+
+# --- Outils et assistants ---
+.claude/settings.local.json
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+__pycache__/
+node_modules/
+dist/
+build/
+coverage/
