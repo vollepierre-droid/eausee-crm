@@ -577,3 +577,17 @@ main.plein {
   text-decoration: line-through;
   opacity: 0.55;
 }
+/* A scrolling column never squeezes its rows. */
+.actions > *,
+.actions-jour > *,
+.sec-colonne > * {
+  flex-shrink: 0;
+}
+.sec-relance {
+  padding: 8px 12px;
+  gap: 2px;
+}
+.sec-relance button {
+  min-height: 36px;
+  padding: 0 16px;
+}
