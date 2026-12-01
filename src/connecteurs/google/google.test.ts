@@ -15,7 +15,7 @@ afterEach(async () => {
 const CLE = 'cle-de-test-change-me';
 
 describe('autorisation', () => {
-  it('demande exactement les deux droits, avec PKCE', () => {
+  it('demande exactement les quatre droits, avec PKCE', () => {
     const u = new URL(
       adresseAutorisation({
         clientId: 'id',
@@ -27,8 +27,10 @@ describe('autorisation', () => {
     expect(u.searchParams.get('scope')!.split(' ')).toEqual([
       'https://www.googleapis.com/auth/calendar.readonly',
       'https://www.googleapis.com/auth/calendar.app.created',
+      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/gmail.compose',
     ]);
-    expect(PORTEES).toHaveLength(2);
+    expect(PORTEES).toHaveLength(4);
     expect(Object.fromEntries(u.searchParams)).toMatchObject({
       access_type: 'offline',
       prompt: 'consent',

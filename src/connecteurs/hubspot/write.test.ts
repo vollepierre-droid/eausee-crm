@@ -372,3 +372,21 @@ describe('tâches', () => {
     expect(m.faux.appels).toHaveLength(0);
   });
 });
+
+describe('tâche d’une affaire', () => {
+  it('rattache la tâche créée à l’affaire', async () => {
+    const m = await monter();
+    await m.faire({
+      op: 'tache.creer',
+      titre: 'Suivre',
+      type: 'appel',
+      echeance: '2026-12-02T09:00:00Z',
+      opportuniteId: m.affaire,
+    });
+    const [creee] = await m.db.select().from(s.taches).where(eq(s.taches.titre, 'Suivre'));
+    expect(creee!.opportuniteId).toBe(m.affaire);
+    expect(m.faux.appels.some((a) => a.method === 'PUT' && a.path.includes('/deals/20'))).toBe(
+      true,
+    );
+  });
+});

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Journee } from '../../../src/crm/journee.js';
 import type { TacheVue } from '../../../src/crm/taches.js';
@@ -153,6 +153,8 @@ describe('Secrétaire', () => {
   it('Espace et R agissent sur la tâche en cours, pas dans un champ ni en répétition', async () => {
     const api = monter();
     await titre();
+    // The shortcut listener is attached in an effect, which can run after the title shows.
+    await act(async () => {});
     const champ = document.body.appendChild(document.createElement('input'));
     fireEvent.keyDown(champ, { key: 'r' });
     fireEvent.keyDown(document.body, { key: ' ', repeat: true });

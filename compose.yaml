@@ -42,6 +42,7 @@ services:
       AGENDA_SECONDAIRE_NOM: ${AGENDA_SECONDAIRE_NOM:-}
       AGENDA_INTERVAL_SECONDS: ${AGENDA_INTERVAL_SECONDS:-180}
       PLANNING_FICHIER: ${PLANNING_FICHIER:-}
+      RELANCES_FICHIER: ${RELANCES_FICHIER:-}
     volumes:
       # Private settings (ignored by git), read only.
       - ./config/local:/app/config/local:ro

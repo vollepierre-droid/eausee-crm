@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { estOuvre, instantParis, minutesParis, plusJours, prochainOuvre } from './temps.js';
+import { chargerReglage } from './reglage.js';
+import {
+  dateDans,
+  estOuvre,
+  instantParis,
+  minutesParis,
+  plusJours,
+  prochainOuvre,
+} from './temps.js';
 
 describe('heure de Paris', () => {
   it('garde 9 h à Paris de part et d’autre du changement d’heure', () => {
@@ -18,5 +26,13 @@ describe('heure de Paris', () => {
   it('saute le week-end', () => {
     expect(prochainOuvre('2026-12-04')).toBe('2026-12-07');
     expect(prochainOuvre('2026-12-07')).toBe('2026-12-08');
+  });
+});
+
+describe('date à tant de jours', () => {
+  const reglage = chargerReglage(null);
+  it('avance au jour ouvré, à l’heure de report', () => {
+    expect(dateDans('2026-12-04', 1, reglage)).toEqual(instantParis('2026-12-07', 570));
+    expect(dateDans('2026-12-01', 3, reglage)).toEqual(instantParis('2026-12-04', 570));
   });
 });

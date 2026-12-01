@@ -1,19 +1,26 @@
 export type EvenementFaux = Record<string, unknown> & { id: string };
 type Panne = { si: (chemin: string) => boolean; statut: number; fois: number };
 export type AppelGoogle = { method: string; url: string; body: unknown };
+export type MailFaux = { id: string; de: string; objet: string; extrait: string; le: string };
 
 const json = (corps: unknown, statut = 200) =>
   new Response(statut === 204 ? null : JSON.stringify(corps), { status: statut });
 
-// In-memory Google: the token endpoint and the few Calendar routes the app uses.
+// In-memory Google: the token endpoint and the few Calendar and Gmail routes the app uses.
 export function fauxGoogle(
-  donnees: { agendas?: Record<string, EvenementFaux[]>; page?: number } = {},
+  donnees: {
+    agendas?: Record<string, EvenementFaux[]>;
+    page?: number;
+    mails?: MailFaux[];
+  } = {},
 ) {
   const agendas: Record<string, EvenementFaux[]> = donnees.agendas ?? { primary: [] };
   const appels: AppelGoogle[] = [];
   const pannes: Panne[] = [];
   let revoque = false;
   let compteur = 0;
+  const mails = donnees.mails ?? [];
+  const brouillons: { raw: string }[] = [];
   const page = donnees.page ?? 100;
 
   const repondre = async (adresse: string, init: RequestInit = {}) => {
@@ -45,6 +52,30 @@ export function fauxGoogle(
     }
     const auth = (init.headers as Record<string, string> | undefined)?.authorization;
     if (!auth?.startsWith('Bearer ')) return json({}, 401);
+    if (u.host === 'gmail.googleapis.com') {
+      const racine = '/gmail/v1/users/me';
+      if (u.pathname === `${racine}/drafts` && method === 'POST') {
+        brouillons.push((body as { message: { raw: string } }).message);
+        return json({ id: `brouillon-${++compteur}` });
+      }
+      if (u.pathname === `${racine}/messages`) {
+        const max = Number(u.searchParams.get('maxResults') ?? 100);
+        return json({ messages: mails.slice(0, max).map(({ id }) => ({ id })) });
+      }
+      const mail = mails.find((x) => u.pathname === `${racine}/messages/${x.id}`);
+      if (!mail) return json({ error: { message: 'route inconnue' } }, 404);
+      return json({
+        id: mail.id,
+        snippet: mail.extrait,
+        internalDate: String(Date.parse(mail.le)),
+        payload: {
+          headers: [
+            { name: 'From', value: mail.de },
+            { name: 'Subject', value: mail.objet },
+          ],
+        },
+      });
+    }
     if (u.pathname === '/calendar/v3/calendars' && method === 'POST') {
       const id = `agenda-${++compteur}`;
       agendas[id] = [];
@@ -89,6 +120,7 @@ export function fauxGoogle(
       repondre(String(u), init)) as typeof fetch,
     appels,
     agendas,
+    brouillons,
     evenements: (id: string) => (agendas[id] ??= []),
     echouer(si: (chemin: string) => boolean, statut: number, fois = 99) {
       pannes.push({ si, statut, fois });

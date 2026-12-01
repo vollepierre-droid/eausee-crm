@@ -21,6 +21,7 @@ export type Config = {
   };
   cleChiffrement: string | null;
   planningFichier: string | null;
+  relancesFichier: string | null;
 };
 
 const DOMAINES = 'Commercial,Financement,R&D,Communication,Administratif,Personnel';
@@ -50,6 +51,7 @@ const schema = z.object({
   AGENDA_INTERVAL_SECONDS: entier(180),
   CLE_CHIFFREMENT: texte,
   PLANNING_FICHIER: texte,
+  RELANCES_FICHIER: texte,
 });
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -84,5 +86,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     },
     cleChiffrement: v.CLE_CHIFFREMENT || null,
     planningFichier: v.PLANNING_FICHIER || null,
+    relancesFichier: v.RELANCES_FICHIER || null,
   };
 }

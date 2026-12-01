@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z, ZodError } from 'zod';
 import type { Config } from '../config.js';
-import { GoogleError } from '../connecteurs/google/client.js';
+import { GoogleError, type GoogleClient } from '../connecteurs/google/client.js';
 import { aUnJeton } from '../connecteurs/google/jetons.js';
 import { HubspotError, type HubspotClient } from '../connecteurs/hubspot/client.js';
 import type { Planificateur } from '../connecteurs/hubspot/planificateur.js';
@@ -19,6 +19,8 @@ import { ERREUR_BLOCS } from '../crm/publication.js';
 import { jourParis } from '../crm/regles.js';
 import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
+import type { ReglageRelances } from '../relances/reglage.js';
+import { registerRelances } from './relances.js';
 import type { Reglage } from '../planification/reglage.js';
 import type { Db } from '../db/index.js';
 import { etatsSources, reglages } from '../db/schema.js';
@@ -31,6 +33,8 @@ export type ApiDeps = {
   now: () => Date;
   agenda?: Planificateur | null;
   reglage: Reglage;
+  relances: ReglageRelances;
+  google: GoogleClient | null;
 };
 export type EtatSource = {
   source: 'hubspot' | 'google';
@@ -111,21 +115,19 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     ecritures: await ecrituresReelles(db, config),
     domaines: await domainesConnus(db, config.domaines),
   });
-  const ecrire = async (operation: Operation) => {
+  const contexte = async () => {
     if (!deps.hubspot)
       throw Object.assign(new Error('HubSpot n’est pas connecté.'), { statusCode: 503 });
     const { reelles } = await ecrituresReelles(db, config);
-    return executer(
-      {
-        db,
-        client: deps.hubspot,
-        reel: reelles,
-        baseLegale: config.hubspot.baseLegale,
-        proprietaire: config.hubspot.proprietaire,
-      },
-      operation,
-    );
+    return {
+      db,
+      client: deps.hubspot,
+      reel: reelles,
+      baseLegale: config.hubspot.baseLegale,
+      proprietaire: config.hubspot.proprietaire,
+    };
   };
+  const ecrire = async (operation: Operation) => executer(await contexte(), operation);
 
   app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
     const envoyer = (statut: number, message: string) =>
@@ -142,6 +144,8 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     console.error('Erreur interne :', error.message);
     return envoyer(500, 'Erreur interne.');
   });
+
+  registerRelances(app, deps, contexte);
 
   app.get('/api/organisations', async (request) => {
     const f = filtres.parse(request.query);

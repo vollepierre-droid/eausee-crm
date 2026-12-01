@@ -2,9 +2,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { GoogleError } from './client.js';
 
 // Read everything, write only in calendars the application created: the main one stays read only.
+// Gmail: read the exchanges and write drafts. The code sends nothing (see envoi.test.ts).
 export const PORTEES = [
   'https://www.googleapis.com/auth/calendar.readonly',
   'https://www.googleapis.com/auth/calendar.app.created',
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.compose',
 ];
 
 export const URL_JETON = 'https://oauth2.googleapis.com/token';

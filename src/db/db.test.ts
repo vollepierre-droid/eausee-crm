@@ -28,7 +28,7 @@ describe('migrations', () => {
 
   it('le schéma Drizzle correspond aux colonnes réelles', async () => {
     const tables = Object.values(schema).filter((t) => is(t, PgTable)) as PgTable[];
-    expect(tables.length).toBe(21);
+    expect(tables.length).toBe(23);
     for (const table of tables) {
       const r = await base.pool.query<{ column_name: string }>(
         'SELECT column_name FROM information_schema.columns WHERE table_name = $1',
@@ -134,6 +134,26 @@ describe('agenda', () => {
     try {
       await client.query('SET search_path TO ancien, public');
       for (const m of migrations) await client.query(m.sql);
+    } finally {
+      await client.query('SET search_path TO public');
+      client.release();
+    }
+  });
+});
+
+describe('relances', () => {
+  it('ajoute ses tables à une base du lot précédent sans perdre les tâches', async () => {
+    const client = await base.pool.connect();
+    try {
+      await client.query('CREATE SCHEMA lot2');
+      await client.query('SET search_path TO lot2, public');
+      for (const m of migrations.slice(0, 3)) await client.query(m.sql);
+      await client.query("INSERT INTO taches (titre) VALUES ('Rappeler')");
+      const ajout = migrations.find((m) => m.id === '0004_relances');
+      expect(ajout).toBeDefined();
+      await client.query(ajout!.sql);
+      const r = await client.query('SELECT titre, proprietaire FROM taches');
+      expect(r.rows).toEqual([{ titre: 'Rappeler', proprietaire: null }]);
     } finally {
       await client.query('SET search_path TO public');
       client.release();

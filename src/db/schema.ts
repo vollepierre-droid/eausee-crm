@@ -85,6 +85,8 @@ export const taches = pgTable('taches', {
   notes: text('notes'),
   faitAt: instant('fait_at'),
   priorite: text('priorite', { enum: ['haute', 'moyenne', 'basse'] }),
+  // HubSpot owner: the queue leaves other users' tasks aside.
+  proprietaire: text('proprietaire'),
 });
 
 export const activites = pgTable('activites', {
@@ -213,4 +215,21 @@ export const jetons = pgTable('jetons', {
   secret: text('secret').notNull(),
   compte: text('compte'),
   majLe: instant('maj_le').notNull().defaultNow(),
+});
+
+export const ecarts = pgTable('ecarts', {
+  empreinte: text('empreinte').primaryKey(),
+  ecarteLe: instant('ecarte_le').notNull().defaultNow(),
+  jusqua: instant('jusqua'),
+});
+
+export const reports = pgTable('reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  lot: uuid('lot').notNull(),
+  tacheId: uuid('tache_id').notNull(),
+  action: text('action').notNull(),
+  ancienne: instant('ancienne').notNull(),
+  nouvelle: instant('nouvelle').notNull(),
+  creeLe: instant('cree_le').notNull().defaultNow(),
+  annuleLe: instant('annule_le'),
 });

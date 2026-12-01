@@ -1,4 +1,6 @@
 // All day rules reason in minutes since midnight, Paris time.
+import type { Reglage } from './reglage.js';
+
 export type Minutes = number;
 export type Plage = { debut: Minutes; fin: Minutes };
 
@@ -43,4 +45,11 @@ export function prochainOuvre(jour: string): string {
   let j = plusJours(jour, 1);
   while (!estOuvre(j)) j = plusJours(j, 1);
   return j;
+}
+
+// So many days after `jour`, moved on to a working day, at the postponement hour.
+export function dateDans(jour: string, jours: number, reglage: Reglage): Date {
+  let j = plusJours(jour, jours);
+  if (!estOuvre(j)) j = prochainOuvre(j);
+  return instantParis(j, reglage.heureReport);
 }
