@@ -199,6 +199,12 @@ maquette validée sert de référence visuelle ; elle est conservée hors du dé
   brouillons Gmail), puis **3b** capture, dictée et comptes rendus structurés.
 - Le « mail préparé » et la fiche d'appel viennent de **modèles réglables**, dans un
   fichier privé. Aucune IA en 3a.
+- En 3b, « pour l'instant », Claude est appelé par un **exécutant** sur le Mac, avec
+  Claude Code et l'abonnement du pilote, sans clé d'API (remplace la proposition du
+  § 6). Il n'a aucun outil. Une clé d'API pourra le remplacer plus tard.
+- Engagements (§ 13.1, tranché) : gardés dans l'application, recopiés dans la note,
+  et chacun de nos engagements datés crée une tâche après validation.
+- Dictée : celle du Mac. Une capture est traitée à la main, Claude à la demande.
 
 ## 8. Règles de la journée
 
