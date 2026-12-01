@@ -208,7 +208,7 @@ export async function listeEntreprises(db: Db, q: string | undefined, maintenant
       .map((e): LigneEntreprise => {
         const autourDe = autour(t, e.id);
         return {
-          ...ligne(t, e, maintenant),
+          ...ligne(t, e, maintenant, autourDe),
           position: positionCycle(autourDe.affaires, t.etapes),
           contacts: parNom(autourDe.personnes.map(ref)),
           opportunites: autourDe.affaires.filter((o) => o.clos === null && !o.horsPipeline).length,

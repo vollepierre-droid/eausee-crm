@@ -116,8 +116,8 @@ export function ligne(
   t: Tables,
   e: Tables['entreprises'][number],
   maintenant: Date,
+  a: ReturnType<typeof autour> = autour(t, e.id),
 ): LigneOrganisation {
-  const a = autour(t, e.id);
   // A meeting still to come is not an exchange yet.
   const dernier = a.activites.find((x) => x.at <= maintenant)?.at ?? null;
   const froid = refroidissement({

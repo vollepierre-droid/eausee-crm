@@ -26,10 +26,13 @@ export function Panneau({
   type,
   id,
   fermer,
+  ecrit,
 }: {
   type: FicheDetail['type'];
   id: string;
   fermer(): void;
+  // Called after each write, so the screen under the panel can be read again.
+  ecrit?: () => void;
 }) {
   const { donnees, erreur, relire } = useDonnees<FicheDetail>(`/api/${VUE_DE[type]}/${id}`);
   const etapes = useDonnees<EtapeLue[]>('/api/etapes').donnees ?? [];
@@ -44,9 +47,13 @@ export function Panneau({
       setARafraichir(false);
     }
   }
+  const relireTout = () => {
+    ecrit?.();
+    relire();
+  };
   const { message, ecrire, signaler } = useEcriture(() => {
     setARafraichir(true);
-    relire();
+    relireTout();
   });
   const [onglet, setOnglet] = useState<Onglet>('vue');
   const [compteRendu, setCompteRendu] = useState(false);
@@ -143,7 +150,7 @@ export function Panneau({
                     version={version}
                     ecrire={ecrire}
                     signaler={signaler}
-                    relire={relire}
+                    relire={relireTout}
                     compteRendu={nouveau ? () => setCompteRendu(true) : null}
                   />
                 )}

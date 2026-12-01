@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { Accueil } from '../pages/accueil/Accueil.js';
 import { Recherche } from '../pages/crm/Recherche.js';
 import { Creer } from '../pages/crm/Creer.js';
@@ -34,6 +34,10 @@ export function Crm({
   if (!fiche && fond !== route.vue) setFond(route.vue);
   const dessous = fiche ? fond : route.vue;
   const vue = dessous;
+  // What the record panel or the creation wrote: the screen under it is read again.
+  const [lecture, setLecture] = useState(0);
+  const modifie = useRef(false);
+  const relire = () => setLecture((n) => n + 1);
   return (
     <div className="page">
       <div className="crm-entete">
@@ -50,35 +54,42 @@ export function Crm({
           ))}
         </nav>
         <Recherche />
-        <Creer />
+        <Creer apres={relire} />
       </div>
-      {vue === 'accueil' && <Accueil />}
-      {vue === 'cycle' && <Cycle />}
-      {(vue === 'agenda' || vue === 'rendez-vous') && (
-        <nav aria-label="Vues de l’agenda" className="objets">
-          <a href={adresse('agenda')} aria-current={vue === 'agenda' ? 'page' : undefined}>
-            Agenda
-          </a>
-          <a
-            href={adresse('rendez-vous')}
-            aria-current={vue === 'rendez-vous' ? 'page' : undefined}
-          >
-            Rendez-vous
-          </a>
-        </nav>
-      )}
-      {vue === 'agenda' && <Agenda />}
-      {vue === 'rendez-vous' && <RendezVous id={route.id} />}
-      {RUBRIQUES[2]!.vues.includes(vue) && <Selecteur courante={vue} />}
-      {vue === 'entreprises' && <Entreprises domaines={domaines} />}
-      {vue === 'contacts' && <Contacts />}
-      {vue === 'opportunites' && <Opportunites />}
-      {vue === 'activites' && <Activites />}
+      <Fragment key={lecture}>
+        {vue === 'accueil' && <Accueil />}
+        {vue === 'cycle' && <Cycle />}
+        {(vue === 'agenda' || vue === 'rendez-vous') && (
+          <nav aria-label="Vues de l’agenda" className="objets">
+            <a href={adresse('agenda')} aria-current={vue === 'agenda' ? 'page' : undefined}>
+              Agenda
+            </a>
+            <a
+              href={adresse('rendez-vous')}
+              aria-current={vue === 'rendez-vous' ? 'page' : undefined}
+            >
+              Rendez-vous
+            </a>
+          </nav>
+        )}
+        {vue === 'agenda' && <Agenda />}
+        {vue === 'rendez-vous' && <RendezVous id={route.id} />}
+        {RUBRIQUES[2]!.vues.includes(vue) && <Selecteur courante={vue} />}
+        {vue === 'entreprises' && <Entreprises domaines={domaines} />}
+        {vue === 'contacts' && <Contacts />}
+        {vue === 'opportunites' && <Opportunites />}
+        {vue === 'activites' && <Activites />}
+      </Fragment>
       {fiche && (
         <Panneau
           key={`${fiche.type}-${fiche.id}`}
           {...fiche}
+          ecrit={() => {
+            modifie.current = true;
+          }}
           fermer={() => {
+            if (modifie.current) relire();
+            modifie.current = false;
             location.hash = adresse(dessous);
           }}
         />

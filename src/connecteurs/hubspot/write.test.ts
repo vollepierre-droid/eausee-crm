@@ -525,11 +525,32 @@ describe('créer une opportunité', () => {
   it('garde l’opportunité quand un rattachement est refusé', async () => {
     const m = await monter();
     m.faux.echouerQuand((c) => c.includes('/default/contacts/'), 400);
-    await expect(m.faire(creer(m))).rejects.toThrow('Opportunité créée mais non rattachée.');
+    await expect(m.faire(creer(m))).rejects.toThrow(
+      'Opportunité créée mais non rattachée au contact.',
+    );
     const [, cree] = await m.db.select().from(s.opportunites).orderBy(s.opportunites.createdAt);
     expect(cree).toMatchObject({ titre: 'Bassin', entrepriseId: m.entreprise, contactId: null });
     expect(await m.db.select().from(s.affaireEntreprises)).toHaveLength(1);
     expect(await m.db.select().from(s.affaireContacts)).toHaveLength(0);
+  });
+});
+
+describe('opportunité dont l’entreprise est refusée', () => {
+  it('nomme le lien manquant et garde l’opportunité sans entreprise', async () => {
+    const m = await monter();
+    m.faux.echouerQuand((c) => c.includes('/default/companies/'), 400);
+    await expect(
+      m.faire({
+        op: 'affaire.creer',
+        titre: 'Bassin',
+        entrepriseId: m.entreprise,
+        contactId: m.contact,
+        etape: 'rdv',
+      }),
+    ).rejects.toThrow('Opportunité créée mais non rattachée à l’entreprise.');
+    const [, cree] = await m.db.select().from(s.opportunites).orderBy(s.opportunites.createdAt);
+    expect(cree).toMatchObject({ titre: 'Bassin', entrepriseId: null });
+    expect(await m.db.select().from(s.affaireEntreprises)).toHaveLength(0);
   });
 });
 

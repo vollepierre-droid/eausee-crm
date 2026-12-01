@@ -97,7 +97,7 @@ export function Secretaire() {
         </div>
         <div className="sec-droite">
           <Suite j={j} maintenant={maintenant} actions={actions} />
-          <Ventes />
+          <Ventes lecture={j.maintenant} />
           <Attention
             j={j}
             captures={captures.donnees ?? []}

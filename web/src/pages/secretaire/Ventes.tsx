@@ -1,10 +1,18 @@
+import { useEffect, useRef } from 'react';
 import type { Accueil } from '../../../../src/crm/accueil.js';
 import { useDonnees } from '../../api.js';
 import { montant } from '../../format.js';
 import { adresse, type Vue } from '../../route.js';
 
-export function Ventes() {
-  const { donnees: a, erreur } = useDonnees<Accueil>('/api/crm/accueil');
+// `lecture` changes each time the day is read again: the figures follow.
+export function Ventes({ lecture }: { lecture: string }) {
+  const { donnees: a, erreur, relire } = useDonnees<Accueil>('/api/crm/accueil');
+  const derniere = useRef(lecture);
+  useEffect(() => {
+    if (derniere.current === lecture) return;
+    derniere.current = lecture;
+    relire();
+  }, [lecture, relire]);
   const i = a?.indicateurs;
   const chiffres: [Vue, string, string][] = i
     ? [

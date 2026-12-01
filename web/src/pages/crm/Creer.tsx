@@ -17,13 +17,24 @@ type Choix = (typeof CHOIX)[number][0];
 type Retour = { simulation: boolean; id?: string };
 type Message = { texte: string; erreur: boolean };
 
-export function Creer() {
+export function Creer({ apres }: { apres?: () => void }) {
   const [menu, setMenu] = useState(false);
   const [choix, setChoix] = useState<Choix | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const bouton = useRef<HTMLButtonElement>(null);
+  // The menu item that opened the dialog is gone: focus comes back to « Créer ».
+  const clore = () => {
+    setChoix(null);
+    bouton.current?.focus();
+  };
   return (
     <div className="creer">
-      <button className="principal" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+      <button
+        ref={bouton}
+        className="principal"
+        aria-expanded={menu}
+        onClick={() => setMenu(!menu)}
+      >
         Créer
       </button>
       {menu && (
@@ -50,15 +61,14 @@ export function Creer() {
         </p>
       )}
       {choix && (
-        <Dialogue
-          titre={`Créer : ${CHOIX.find(([c]) => c === choix)![1]}`}
-          fermer={() => setChoix(null)}
-        >
+        <Dialogue titre={`Créer : ${CHOIX.find(([c]) => c === choix)![1]}`} fermer={clore}>
           {choix === 'activite' ? (
             <Activite
+              annuler={clore}
               fermer={() => {
-                setChoix(null);
+                clore();
                 setMessage(annonceEcriture({ simulation: false }));
+                apres?.();
               }}
             />
           ) : (
@@ -66,6 +76,7 @@ export function Creer() {
               type={choix}
               fini={(type, id) => {
                 setChoix(null);
+                apres?.();
                 location.hash = adresse(VUE_DE[type], id);
               }}
             />
@@ -85,6 +96,10 @@ function Dialogue({
   fermer(): void;
   children: ReactNode;
 }) {
+  const boite = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    boite.current?.focus();
+  }, []);
   useEffect(() => {
     const touche = (e: KeyboardEvent) => e.key === 'Escape' && fermer();
     window.addEventListener('keydown', touche);
@@ -92,7 +107,14 @@ function Dialogue({
   }, [fermer]);
   return (
     <div className="seq-voile">
-      <div className="carte page creer-dialogue" role="dialog" aria-modal="true" aria-label={titre}>
+      <div
+        ref={boite}
+        tabIndex={-1}
+        className="carte page creer-dialogue"
+        role="dialog"
+        aria-modal="true"
+        aria-label={titre}
+      >
         <div className="seq-tete">
           <h2>{titre}</h2>
           <button onClick={fermer}>Fermer</button>
@@ -159,23 +181,28 @@ function Fiche({
   };
 
   // The company of an address: found by its domain, or proposed.
+  // A tick given for one domain never carries over to another.
+  const poser = (nouveau: string | null) => {
+    if (nouveau !== domaine) maj({ nouvelle: false, nomEntreprise: '' });
+    setDomaine(nouveau);
+  };
   const chercherEntreprise = async () => {
-    setDomaine(null);
-    if (!s.email.includes('@')) return;
+    if (!s.email.includes('@')) return poser(null);
     try {
       const r = await api<{ entreprise: { id: string } | null; domaine: string | null }>(
         `/api/entreprise-pour-adresse?email=${encodeURIComponent(s.email)}`,
       );
       if (r.entreprise && !s.entrepriseId) maj({ entrepriseId: r.entreprise.id });
-      setDomaine(r.entreprise ? null : r.domaine);
+      poser(r.entreprise ? null : r.domaine);
     } catch {
       // The company is then chosen by hand.
+      poser(null);
     }
   };
 
   const options = entreprises.donnees ?? [];
   const entreprise = options.find((e) => e.id === s.entrepriseId);
-  const creerEntreprise = type === 'contact' && s.nouvelle && !s.entrepriseId;
+  const creerEntreprise = type === 'contact' && s.nouvelle && domaine !== null && !s.entrepriseId;
   const etapesOuvertes = (etapes.donnees ?? []).filter((e) => !e.clos);
   const etape = s.etape || etapesOuvertes[0]?.id || '';
   const pret =
@@ -260,8 +287,11 @@ function Fiche({
         // The company exists in HubSpot: keep it chosen, so a second try does not make another.
         entreprises.relire();
         maj({ entrepriseId: creee, nouvelle: false });
+        const dit = (x as Error).message;
         setMessage({
-          texte: `Entreprise créée, mais pas le contact. ${(x as Error).message}`,
+          texte: dit.includes('créé mais non rattaché')
+            ? `Entreprise créée. ${dit}`
+            : `Entreprise créée, mais pas le contact. ${dit}`,
           erreur: true,
         });
       } else {
@@ -310,7 +340,11 @@ function Fiche({
             <input
               type="email"
               value={s.email}
-              onChange={(e) => maj({ email: e.target.value })}
+              onChange={(e) => {
+                // The proposal belonged to the address as it was typed.
+                poser(null);
+                maj({ email: e.target.value });
+              }}
               onBlur={() => void chercherEntreprise()}
             />
           </label>
@@ -429,7 +463,7 @@ function Fiche({
 }
 
 // An activity belongs to a company or an opportunity, or to nothing.
-function Activite({ fermer }: { fermer(): void }) {
+function Activite({ fermer, annuler }: { fermer(): void; annuler(): void }) {
   const entreprises = useDonnees<LigneEntreprise[]>('/api/entreprises').donnees ?? [];
   const opportunites = useDonnees<LigneOpportunite[]>('/api/opportunites').donnees ?? [];
   const [cible, setCible] = useState('');
@@ -462,7 +496,7 @@ function Activite({ fermer }: { fermer(): void }) {
         jour={jourParis(new Date())}
         cibles={cle ? { [cle]: id } : {}}
         apres={fermer}
-        annuler={fermer}
+        annuler={annuler}
       />
     </>
   );

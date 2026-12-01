@@ -293,7 +293,10 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
       } catch (error) {
         await enregistre(liee, null);
         const cause = error instanceof Error ? error.message : String(error);
-        throw new Error(`Opportunité créée mais non rattachée. ${cause}`, { cause: error });
+        const manque = liee ? 'au contact' : 'à l’entreprise';
+        throw new Error(`Opportunité créée mais non rattachée ${manque}. ${cause}`, {
+          cause: error,
+        });
       }
       return { simulation: false, id: await enregistre(true, contact?.id ?? null) };
     }

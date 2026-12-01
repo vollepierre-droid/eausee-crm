@@ -160,6 +160,66 @@ describe('créer', () => {
     expect(ecrits(api).filter(([c]) => c === '/api/entreprises')).toHaveLength(1);
   });
 
+  it('n’applique pas la coche à une autre adresse', async () => {
+    const api = monter();
+    await ouvrir('Contact');
+    saisir('Prénom', 'Eden');
+    saisir('E-mail', 'eden@example.org');
+    quitter('E-mail');
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Créer aussi/ }));
+    // Another address of an unknown company: the tick given for the first does not carry over.
+    api.routes['GET /api/entreprise-pour-adresse?email=eden%40example.net'] = {
+      entreprise: null,
+      domaine: 'beta.example.net',
+    };
+    saisir('E-mail', 'eden@example.net');
+    quitter('E-mail');
+    const coche = (await screen.findByRole('checkbox', {
+      name: /beta\.example\.net/,
+    })) as HTMLInputElement;
+    expect(coche.checked).toBe(false);
+    expect(
+      (screen.getByRole('button', { name: 'Créer la fiche' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('retire la coche quand l’adresse n’a plus de domaine propre', async () => {
+    monter();
+    await ouvrir('Contact');
+    saisir('Prénom', 'Eden');
+    saisir('E-mail', 'eden@example.org');
+    quitter('E-mail');
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Créer aussi/ }));
+    saisir('E-mail', '');
+    expect(screen.queryByRole('checkbox', { name: /Créer aussi/ })).toBeNull();
+    expect(
+      (screen.getByRole('button', { name: 'Créer la fiche' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('ne se contredit pas quand le contact est créé mais non rattaché', async () => {
+    const api = monter({
+      'POST /api/contacts': () => ({
+        statut: 502,
+        corps: { error: 'Contact créé mais non rattaché à l’entreprise. HubSpot a répondu 400' },
+      }),
+    });
+    await ouvrir('Contact');
+    saisir('Prénom', 'Eden');
+    saisir('E-mail', 'eden@example.org');
+    quitter('E-mail');
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Créer aussi/ }));
+    api.routes['GET /api/entreprises'] = [
+      ...entreprises,
+      { id: 'e2', nom: 'example.org', contacts: [] },
+    ];
+    valider();
+    const texte = (await screen.findByRole('alert')).textContent!;
+    expect(texte).toContain('Entreprise créée.');
+    expect(texte).toContain('Contact créé mais non rattaché à l’entreprise.');
+    expect(texte).not.toContain('pas le contact');
+  });
+
   it('montre les fiches semblables et attend « Créer quand même »', async () => {
     const api = monter({
       'POST /api/doublons': [{ type: 'entreprise', id: 'a', nom: 'Cave Fictive', detail: '' }],
@@ -261,6 +321,17 @@ describe('créer', () => {
       ],
     ]);
     expect(screen.getByText('Enregistré dans HubSpot.')).toBeTruthy();
+  });
+
+  it('prend le focus à l’ouverture et le rend à la fermeture', async () => {
+    monter();
+    cliquer('Créer');
+    const bouton = screen.getByRole('button', { name: 'Créer' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Entreprise' }));
+    const dialogue = await screen.findByRole('dialog');
+    expect(document.activeElement).toBe(dialogue);
+    cliquer('Fermer');
+    expect(document.activeElement).toBe(bouton);
   });
 
   it('se ferme à Échap', async () => {

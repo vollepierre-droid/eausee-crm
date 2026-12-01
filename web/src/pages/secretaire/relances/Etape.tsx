@@ -196,7 +196,7 @@ export function Etape({
         </div>
         {aEcarter ? (
           <div className="ligne">
-            <span>Écarter cette organisation de la file ? Rien ne change dans HubSpot.</span>
+            <span>Écarter cette entreprise de la file ? Rien ne change dans HubSpot.</span>
             <button onClick={() => void ecarter()}>Confirmer l’écart</button>
             <button onClick={() => setAEcarter(false)}>Garder</button>
           </div>
