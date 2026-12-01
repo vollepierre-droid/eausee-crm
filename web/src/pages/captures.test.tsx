@@ -43,9 +43,12 @@ describe('captures dans la Secrétaire', () => {
       type: 'promesse',
       texte: 'Envoyer la fiche',
     });
-    expect(
-      api.appels.filter((a) => a.chemin === '/api/captures' && a.method === 'GET'),
-    ).toHaveLength(2);
+    // The list is read again after the field empties.
+    await waitFor(() =>
+      expect(
+        api.appels.filter((a) => a.chemin === '/api/captures' && a.method === 'GET'),
+      ).toHaveLength(2),
+    );
   });
 
   it('garde le texte quand l’enregistrement échoue', async () => {
