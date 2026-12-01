@@ -5,12 +5,15 @@ export function VueSuite({
   choisie,
   choisir,
   note,
+  fige,
 }: {
   suites: Suite[];
   choisie: number;
   choisir: (rang: number) => void;
   // True when validating also writes a note in HubSpot.
   note: boolean;
+  // After a partial failure the follow-up already written cannot be swapped.
+  fige: boolean;
 }) {
   return (
     <>
@@ -19,7 +22,12 @@ export function VueSuite({
       </p>
       <div className="seq-suites">
         {suites.map((s, i) => (
-          <button key={s.libelle} aria-pressed={i === choisie} onClick={() => choisir(i)}>
+          <button
+            key={s.libelle}
+            aria-pressed={i === choisie}
+            disabled={fige}
+            onClick={() => choisir(i)}
+          >
             {s.libelle}
           </button>
         ))}

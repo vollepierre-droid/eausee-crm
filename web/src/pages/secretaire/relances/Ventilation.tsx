@@ -35,7 +35,8 @@ export function Ventilation({
     seul(async () => {
       const { cles, r: vu } = apercu!;
       setApercu(null);
-      const r = await envoyer({ cles, apercu: false, taches: vu.taches });
+      const { taches, repartition } = vu;
+      const r = await envoyer({ cles, apercu: false, taches, repartition });
       if (r.simulation) return { texte: annonceEcriture(r), erreur: false };
       return {
         texte: [`${r.deplacees} tâche(s) déplacée(s).`, ...r.echecs].join(' '),

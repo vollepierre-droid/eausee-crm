@@ -65,7 +65,9 @@ export async function file(db: Db, o: Options) {
   const [tables, ecartes] = await Promise.all([charger(db), db.select().from(s.ecarts)]);
   const actions = construireFile(tables, {
     ...o,
-    ecartes: new Set(ecartes.map((e) => e.empreinte)),
+    ecartes: new Set(
+      ecartes.filter((e) => !e.jusqua || e.jusqua > o.maintenant).map((e) => e.empreinte),
+    ),
   });
   return { tables, actions };
 }

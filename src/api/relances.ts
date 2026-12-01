@@ -25,11 +25,17 @@ const ventilation = z.strictObject({
   cles: z.array(cle).min(1).max(2000),
   apercu: z.boolean(),
   taches: z.array(z.uuid()).max(10_000).optional(),
+  repartition: z
+    .array(z.strictObject({ jour: z.iso.date(), cles: z.array(cle).max(2000) }))
+    .max(100)
+    .optional(),
 });
 const annulation = z.strictObject({ lot: z.uuid() });
 
 const brouillon = z.strictObject({
   cle,
+  // The address on screen, only compared: the recipient comes from the record.
+  adresse: z.string().max(320),
   objet: z.string().max(500),
   corps: z.string().trim().min(1).max(60_000),
 });
@@ -79,6 +85,9 @@ export function registerRelances(
     // The recipient comes from the record, never from the browser.
     const a = action.contact?.email;
     if (!a) throw new ErreurDemande('Ce contact n’a pas d’adresse.');
+    if (a !== corps.adresse) {
+      throw new ErreurDemande('L’adresse du contact a changé : rechargez la file.', 409);
+    }
     if (!(await ecrituresReelles(db, config)).reelles) return { simulation: true };
     await creerBrouillon(deps.google, { a, objet: corps.objet, corps: corps.corps });
     return { simulation: false };

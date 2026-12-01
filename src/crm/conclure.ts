@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, isNotNull } from 'drizzle-orm';
 import * as s from '../db/schema.js';
 import {
   ErreurDemande,
@@ -11,6 +11,7 @@ import { dateDans } from '../planification/temps.js';
 import { jourParis } from './regles.js';
 import { file, relances, type ActionPreparee, type Options } from './relances.js';
 import type { Db } from '../db/index.js';
+import type { Action } from '../relances/file.js';
 
 const CHANGEE = 'Cette action a changé : rechargez la file.';
 const NOTE_APPEL = 'Appel : échange fait';
@@ -120,16 +121,31 @@ async function chacune(
   return r;
 }
 
-async function marquer(db: Db, empreintes: string[]): Promise<void> {
-  if (!empreintes.length) return;
-  await db
-    .insert(s.ecarts)
-    .values(empreintes.map((empreinte) => ({ empreinte })))
-    .onConflictDoNothing();
-}
+const JOUR_MS = 86_400_000;
 
-const sansTache = (a: { raisons: ActionPreparee['raisons'] } | undefined) =>
-  (a?.raisons ?? []).filter((r) => !r.tacheId).map((r) => r.empreinte);
+// A handled line stays away for one more contact rhythm, or inactivity delay: with no exchange
+// recorded in between, it comes back.
+async function marquerTraitee(
+  db: Db,
+  e: Options,
+  actions: (ActionPreparee | Action | undefined)[],
+  rythmeJours: number | null,
+): Promise<void> {
+  for (const r of actions.flatMap((a) => a?.raisons ?? [])) {
+    if (r.tacheId) continue;
+    const jours = r.source === 'froide' && rythmeJours ? rythmeJours : e.regles.inactiviteJours;
+    const jusqua = new Date(e.maintenant.getTime() + jours * JOUR_MS);
+    await db
+      .insert(s.ecarts)
+      .values({ empreinte: r.empreinte, jusqua })
+      .onConflictDoUpdate({
+        target: s.ecarts.empreinte,
+        set: { jusqua },
+        // A line the pilot set aside for good stays so.
+        setWhere: isNotNull(s.ecarts.jusqua),
+      });
+  }
+}
 
 export async function conclure(
   ctx: Contexte,
@@ -141,6 +157,7 @@ export async function conclure(
   },
 ): Promise<Conclusion> {
   const action = await exiger(ctx.db, e, d);
+  if (action.taches.length && !d.taches.length) throw new ErreurDemande(CHANGEE, 409);
   if (d.canal === 'appel' && !d.resultat) {
     throw new ErreurDemande('Indiquez le résultat de l’appel.');
   }
@@ -162,8 +179,14 @@ export async function conclure(
   const r = await chacune(ctx.db, d.taches, (id) => executer(ctx, { op: 'tache.terminer', id }));
   if (!r.echecs.length) {
     // Without this the record, now free of tasks, would come straight back as cooling.
-    const apres = (await file(ctx.db, e)).actions.find((a) => a.cle === d.cle);
-    await marquer(ctx.db, [...sansTache(action), ...sansTache(apres)]);
+    const apres = await file(ctx.db, e);
+    const societe = apres.tables.entreprises.find((x) => x.id === action.entrepriseId);
+    await marquerTraitee(
+      ctx.db,
+      e,
+      [action, apres.actions.find((a) => a.cle === d.cle)],
+      societe?.rythmeContactJours ?? null,
+    );
   }
   return {
     ...r,
@@ -220,6 +243,9 @@ export async function ecarter(
   if (!action || d.empreintes.some((x) => !connues.has(x))) {
     throw new ErreurDemande(CHANGEE, 409);
   }
-  await marquer(db, d.empreintes);
+  await db
+    .insert(s.ecarts)
+    .values(d.empreintes.map((empreinte) => ({ empreinte })))
+    .onConflictDoUpdate({ target: s.ecarts.empreinte, set: { jusqua: null } });
   return { ecartees: d.empreintes.length };
 }

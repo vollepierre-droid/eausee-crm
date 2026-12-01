@@ -34,6 +34,8 @@ export function Etape({
   // After a partial failure, only what is left is sent again.
   const [restantes, setRestantes] = useState(action.taches);
   const [brouillon, setBrouillon] = useState<string | null>(null);
+  // Once a follow-up or a note is written, another choice on retry would add a second one.
+  const [fige, setFige] = useState(false);
 
   const jeu = resultat === 'joint' ? action.suites.joint : action.suites.sansReponse;
   const suiteVisible = canal === 'appel' && appele;
@@ -54,7 +56,9 @@ export function Etape({
         canal === 'email'
           ? { ...base, canal, suite: suiteMail }
           : { ...base, canal, resultat, suite: suiteAppel };
-      return suivre(await poster<Conclusion>('/api/relances/conclure', corps), 'faites');
+      const r = await poster<Conclusion>('/api/relances/conclure', corps);
+      if (r.echecs.length) setFige(true);
+      return suivre(r, 'faites');
     });
   const reporter = (jours: number) =>
     seul(async () =>
@@ -73,6 +77,7 @@ export function Etape({
     seul(async () => {
       const r = await poster<{ simulation: boolean }>('/api/relances/brouillon', {
         cle: action.cle,
+        adresse: action.contact?.email,
         ...texte,
       });
       if (r.simulation) return { texte: 'Simulation : aucun brouillon créé.', erreur: false };
@@ -99,10 +104,18 @@ export function Etape({
           {!suiteVisible && (
             <div className="ligne">
               <span className="sous">Relancer par</span>
-              <button aria-pressed={canal === 'email'} onClick={() => setCanal('email')}>
+              <button
+                aria-pressed={canal === 'email'}
+                disabled={fige}
+                onClick={() => setCanal('email')}
+              >
                 Mail
               </button>
-              <button aria-pressed={canal === 'appel'} onClick={() => setCanal('appel')}>
+              <button
+                aria-pressed={canal === 'appel'}
+                disabled={fige}
+                onClick={() => setCanal('appel')}
+              >
                 Appel
               </button>
             </div>
@@ -117,6 +130,7 @@ export function Etape({
               choisie={suiteAppel}
               choisir={setSuiteAppel}
               note={resultat === 'joint'}
+              fige={fige}
             />
           )}
           {message && (
@@ -136,7 +150,11 @@ export function Etape({
             <>
               <label className="seq-ensuite">
                 Ensuite
-                <select value={suiteMail} onChange={(e) => setSuiteMail(Number(e.target.value))}>
+                <select
+                  value={suiteMail}
+                  disabled={fige}
+                  onChange={(e) => setSuiteMail(Number(e.target.value))}
+                >
                   {action.suites.email.map((s, i) => (
                     <option key={s.libelle} value={i}>
                       {s.libelle}
@@ -167,7 +185,9 @@ export function Etape({
           )}
           {suiteVisible && (
             <>
-              <button onClick={() => setAppele(false)}>Retour</button>
+              <button disabled={fige} onClick={() => setAppele(false)}>
+                Retour
+              </button>
               <button className="principal" onClick={() => void conclure()}>
                 Valider et passer à la suivante
               </button>

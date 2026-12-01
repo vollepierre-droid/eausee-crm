@@ -1,7 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fauxGoogle } from '../../test/faux-google.js';
 import { fermer, le, monter } from '../../test/montage-relances.js';
 import { createGoogleClient } from '../connecteurs/google/client.js';
+import * as s from '../db/schema.js';
 
 afterEach(fermer);
 
@@ -57,7 +59,12 @@ async function avecGoogle(opts: { reel?: boolean; connecte?: boolean } = {}) {
   await m.tache('Rappeler', { contactId: c.id, echeance: le('2026-12-01') });
   const cle = `entreprise:${e.id}`;
   const brouillon = () =>
-    m.post('/api/relances/brouillon', { cle, objet: 'Suite', corps: 'Bonjour' });
+    m.post('/api/relances/brouillon', {
+      cle,
+      adresse: 'lou@example.com',
+      objet: 'Suite',
+      corps: 'Bonjour',
+    });
   const contexte = () => m.get(`/api/relances/contexte?cle=${cle}`);
   return { ...m, google, contact: c, brouillon, contexte };
 }
@@ -96,6 +103,15 @@ describe('contexte et brouillon', () => {
       a: 'autre@example.com',
     });
     expect(r.statut).toBe(400);
+  });
+  it('refuse un brouillon quand l’adresse affichée n’est plus celle du contact', async () => {
+    const m = await avecGoogle();
+    await m.db
+      .update(s.contacts)
+      .set({ email: 'autre@example.com' })
+      .where(eq(s.contacts.id, m.contact.id));
+    expect((await m.brouillon()).statut).toBe(409);
+    expect(m.google.appels).toEqual([]);
   });
   it('n’appelle pas Gmail quand les écritures sont fermées', async () => {
     const m = await avecGoogle({ reel: false });

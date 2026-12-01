@@ -220,6 +220,7 @@ export const jetons = pgTable('jetons', {
 export const ecarts = pgTable('ecarts', {
   empreinte: text('empreinte').primaryKey(),
   ecarteLe: instant('ecarte_le').notNull().defaultNow(),
+  jusqua: instant('jusqua'),
 });
 
 export const reports = pgTable('reports', {

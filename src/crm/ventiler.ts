@@ -38,7 +38,12 @@ const PORTEE_JOURS = 100;
 export async function ventilerFile(
   ctx: Contexte,
   e: Environnement,
-  d: { cles: string[]; apercu: boolean; taches?: string[] | undefined },
+  d: {
+    cles: string[];
+    apercu: boolean;
+    taches?: string[] | undefined;
+    repartition?: Jour[] | undefined;
+  },
 ): Promise<Ventilation> {
   const { db } = ctx;
   const { actions, tables } = await file(db, e);
@@ -87,7 +92,11 @@ export async function ventilerFile(
     deplacees: 0,
     echecs: [],
   };
-  if (d.apercu || !ctx.reel) return resultat;
+  if (d.apercu) return resultat;
+  // A meeting or a task read since the preview can shift the days: only what was shown is written.
+  const jours = (liste: Jour[]) => JSON.stringify(liste.map((j) => [j.jour, j.cles]));
+  if (jours(d.repartition ?? []) !== jours(r.repartition)) throw perime;
+  if (!ctx.reel) return resultat;
 
   const lot = randomUUID();
   for (const { jour, cles } of r.repartition) {

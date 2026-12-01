@@ -106,7 +106,12 @@ describe('séquence de relance', () => {
     expect(posts(api)).toEqual([
       [
         '/api/relances/brouillon',
-        { cle: 'entreprise:1', objet: 'Nouvel objet', corps: 'Nouveau corps' },
+        {
+          cle: 'entreprise:1',
+          adresse: 'c1@example.com',
+          objet: 'Nouvel objet',
+          corps: 'Nouveau corps',
+        },
       ],
     ]);
     saisir('Mail préparé', 'Encore');
@@ -215,6 +220,36 @@ describe('séquence de relance', () => {
     clic('Je l’ai envoyé · suivante');
     await titre('Séquence terminée');
     expect(posts(api)[1]![1]).toMatchObject({ taches: ['t1'] });
+  });
+
+  it('fige la suite choisie après un échec qui l’a déjà créée', async () => {
+    monter(
+      {
+        'POST /api/relances/conclure': { ...reussite, restantes: ['t1'], echecs: ['refus'] },
+      },
+      [action(1)],
+    );
+    await titre('Organisation 1');
+    clic('Je l’ai envoyé · suivante');
+    await screen.findByText(/refus/);
+    expect(champ('Ensuite').disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Appel' })).toHaveProperty('disabled', true);
+  });
+
+  it('fige aussi la suite d’un appel déjà enregistrée', async () => {
+    monter(
+      {
+        'POST /api/relances/conclure': { ...reussite, restantes: ['t1'], echecs: ['refus'] },
+      },
+      [action(1, 'jour', { canal: 'appel' })],
+    );
+    await titre('Organisation 1');
+    clic('Appel passé');
+    clic('Valider et passer à la suivante');
+    await screen.findByText(/refus/);
+    for (const nom of ['Compte rendu demain', 'Aucune suite', 'Retour']) {
+      expect(screen.getByRole('button', { name: nom })).toHaveProperty('disabled', true);
+    }
   });
 
   it('annonce la simulation et avance', async () => {

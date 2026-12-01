@@ -22,7 +22,8 @@ const echeance = async (m: M, id: string) =>
   (await m.db.select().from(s.taches).where(eq(s.taches.id, id)))[0]!.echeance;
 async function ventiler(m: M, cles: string[]) {
   const vu = await m.post('/api/relances/ventiler', { cles, apercu: true });
-  return m.post('/api/relances/ventiler', { cles, apercu: false, taches: vu.corps.taches });
+  const { taches, repartition } = vu.corps;
+  return m.post('/api/relances/ventiler', { cles, apercu: false, taches, repartition });
 }
 const annuler = (m: M, lot: string) => m.post('/api/relances/ventiler/annuler', { lot });
 
@@ -93,6 +94,27 @@ describe('ventiler la file', () => {
       cles,
       apercu: false,
       taches: [taches[0]!.id],
+    });
+    expect(r.statut).toBe(409);
+    expect(m.ecritures()).toEqual([]);
+  });
+
+  it('refuse d’écrire d’autres jours que ceux de l’aperçu', async () => {
+    const m = await monter();
+    const { cles } = await lignes(m, 2);
+    const vu = await m.post('/api/relances/ventiler', { cles, apercu: true });
+    await m.db.insert(s.rendezVous).values({
+      eventId: 'e1',
+      titre: 'Arrivé depuis',
+      debut: le('2026-12-02', '08:00'),
+      fin: le('2026-12-02', '19:00'),
+    });
+    const { taches, repartition } = vu.corps;
+    const r = await m.post('/api/relances/ventiler', {
+      cles,
+      apercu: false,
+      taches,
+      repartition,
     });
     expect(r.statut).toBe(409);
     expect(m.ecritures()).toEqual([]);

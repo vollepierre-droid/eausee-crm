@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { fermer, le, monter } from '../../test/montage-relances.js';
+import { fermer, le, MAINTENANT, monter } from '../../test/montage-relances.js';
 import * as s from '../db/schema.js';
 
 afterEach(fermer);
@@ -266,5 +266,66 @@ describe('reporter et écarter', () => {
     expect(r.corps).toEqual({ ecartees: 1 });
     expect(await file(m)).toEqual([]);
     expect(m.faux.appels).toEqual([]);
+  });
+});
+
+describe('retour dans la file', () => {
+  // A clock the test moves forward.
+  async function horloge() {
+    let maintenant = MAINTENANT;
+    const m = await monter({ now: () => maintenant });
+    const avancer = (jours: number) =>
+      (maintenant = new Date(MAINTENANT.getTime() + jours * 86_400_000));
+    return { m, avancer };
+  }
+
+  it('repropose une relation froide traitée après un nouveau rythme sans échange', async () => {
+    const { m, avancer } = await horloge();
+    const f = await froide(m);
+    await m.post('/api/relances/conclure', { ...f, canal: 'email', suite: 2 });
+    avancer(9);
+    expect(await file(m)).toEqual([]);
+    avancer(11);
+    expect(await file(m)).toHaveLength(1);
+    await m.post('/api/relances/conclure', { ...f, canal: 'email', suite: 2 });
+    expect(await file(m)).toEqual([]);
+    avancer(22);
+    expect(await file(m)).toHaveLength(1);
+  });
+
+  it('repropose une affaire traitée après le délai d’inactivité', async () => {
+    const { m, avancer } = await horloge();
+    const a = await m.affaire('Station');
+    const cle = `affaire:${a.id}`;
+    await m.post('/api/relances/conclure', { cle, taches: [], canal: 'email', suite: 2 });
+    avancer(29);
+    expect(await file(m)).toEqual([]);
+    avancer(31);
+    expect(await file(m)).toHaveLength(1);
+  });
+
+  it('garde écarté ce que le pilote a jugé non pertinent', async () => {
+    const { m, avancer } = await horloge();
+    const f = await froide(m);
+    const [a] = await file(m);
+    await m.post('/api/relances/ecarter', {
+      cle: f.cle,
+      empreintes: [a.raisons[0].empreinte],
+    });
+    avancer(90);
+    expect(await file(m)).toEqual([]);
+  });
+
+  it('répond 409 quand aucune tâche n’a été vue sur une ligne qui en a', async () => {
+    const m = await monter();
+    const d = await deuxTaches(m);
+    const r = await m.post('/api/relances/conclure', {
+      cle: d.cle,
+      taches: [],
+      canal: 'email',
+      suite: 0,
+    });
+    expect(r.statut).toBe(409);
+    expect(m.ecritures()).toEqual([]);
   });
 });

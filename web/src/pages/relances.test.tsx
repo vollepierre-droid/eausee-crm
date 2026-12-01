@@ -142,6 +142,7 @@ describe('ventilation', () => {
       cles: actions.slice(0, 5).map((a) => a.cle),
       apercu: false,
       taches: ['t1', 't2', 't3'],
+      repartition: apercu.repartition,
     });
   });
 
