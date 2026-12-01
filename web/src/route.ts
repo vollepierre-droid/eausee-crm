@@ -7,6 +7,7 @@ const VUES = [
   'activites',
   'agenda',
   'rendez-vous',
+  'contributions',
 ] as const;
 export type Vue = (typeof VUES)[number];
 export type Route = { section: 'secretaire' } | { section: 'crm'; vue: Vue; id: string | null };

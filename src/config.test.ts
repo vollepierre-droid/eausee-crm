@@ -16,6 +16,13 @@ describe('loadConfig', () => {
     expect(c.domaines).toHaveLength(6);
   });
 
+  it('lit l’objectif de ventes, absent ou vide = aucun', () => {
+    expect(loadConfig({ ...base, OBJECTIF_VENTES: '10' }).objectifVentes).toBe(10);
+    expect(loadConfig({ ...base, OBJECTIF_VENTES: '' }).objectifVentes).toBeNull();
+    expect(loadConfig(base).objectifVentes).toBeNull();
+    expect(() => loadConfig({ ...base, OBJECTIF_VENTES: 'abc' })).toThrow('OBJECTIF_VENTES');
+  });
+
   it.each(['', 'true', '1', 'ON ', 'off'])('REAL_WRITES=%j reste fermé', (v) => {
     expect(loadConfig({ ...base, REAL_WRITES: v }).realWrites).toBe(false);
   });

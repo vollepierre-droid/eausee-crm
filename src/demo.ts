@@ -95,10 +95,10 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
 
     // name, title, stage, outcome
     const affaires = [
-      ['Camping des Tests', 'Seconde unité', 'qualif', null],
+      ['Camping des Tests', 'Seconde unité', 'contact', null],
       ['Domaine des Exemples', 'Station pour le lavage de chai', 'visite', null],
       ['Domaine des Exemples', 'Extension du chai', 'prop', null],
-      ['Conserverie Modèle', 'Eaux de process', 'prop', null],
+      ['Conserverie Modèle', 'Eaux de process', 'contact', null],
       ['Lavage Modèle', 'Extension', 'nego', null],
       ['Lavage Modèle', 'Contrat annuel', 'prop', 'perdu'],
       ['Cave Pilote Fictive', 'Station pilote', 'signe', 'gagne'],
@@ -142,10 +142,53 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
       entrepriseId: de('Commune Essai').e,
       contactId: de('Commune Essai').c,
       titre: 'Étude préalable',
-      etape: 'qualif',
+      etape: 'contact',
       montant: 1000,
       derniereActivite: a(-40, 10),
     });
+
+    // Who brought and who manages: two fictitious profiles, one sale brought only, one managed
+    // only, a sub-stage of the Radar for each waiting record and a few priorities.
+    const [un, deux] = await tx
+      .insert(s.profils)
+      .values([{ nom: 'Profil Démo Un' }, { nom: 'Profil Démo Deux' }])
+      .returning({ id: s.profils.id });
+    const opp = async (titre: string) =>
+      (await tx.select().from(s.opportunites)).find((o) => o.titre === titre)!.id;
+    const [gagnee] = await tx
+      .insert(s.opportunites)
+      .values({
+        ...fiche(),
+        entrepriseId: de('Labo Fictif').e,
+        titre: 'Analyse des sols',
+        etape: 'signe',
+        clos: 'gagne',
+        montant: 1000,
+      })
+      .returning({ id: s.opportunites.id });
+    const suivi = (
+      cible: 'entreprise' | 'contact' | 'affaire',
+      cibleId: string,
+      v: Partial<typeof s.suivis.$inferInsert>,
+    ) => tx.insert(s.suivis).values({ cible, cibleId, ...v });
+    await suivi('affaire', await opp('Station pilote'), { apporteurId: un!.id });
+    await suivi('affaire', gagnee!.id, { gestionnaireId: un!.id });
+    await suivi('affaire', await opp('Extension'), {
+      apporteurId: deux!.id,
+      gestionnaireId: un!.id,
+      priorite: 'haute',
+    });
+    await suivi('affaire', await opp('Seconde unité'), {
+      etapeRadar: 'repondu',
+      priorite: 'moyenne',
+    });
+    await suivi('affaire', await opp('Eaux de process'), { etapeRadar: 'contacte' });
+    await suivi('affaire', await opp('Étude préalable'), { etapeRadar: 'pret', priorite: 'basse' });
+    await suivi('entreprise', de('Fonds Public Exemple').e, { etapeRadar: 'pret' });
+    await tx.insert(s.passages).values([
+      { opportuniteId: await opp('Extension'), etape: 'nego', auteurId: un!.id },
+      { opportuniteId: await opp('Station pilote'), etape: 'signe', auteurId: un!.id },
+    ]);
 
     // organisation, title, channel, day offset, priority
     const taches = [

@@ -3,6 +3,7 @@ import { useDonnees } from '../../api.js';
 import { date, montant, ou } from '../../format.js';
 import { adresse } from '../../route.js';
 import { Chargement } from '../commun.js';
+import { Priorite } from '../radar/Priorite.js';
 import { libellePosition, Table, type Colonne } from './Table.js';
 
 export const COLONNES: Colonne<LigneOpportunite>[] = [
@@ -12,6 +13,7 @@ export const COLONNES: Colonne<LigneOpportunite>[] = [
       <>
         <strong>{l.titre}</strong>
         <span className="sous">{ou(l.entreprise?.nom)}</span>
+        <Priorite valeur={l.priorite} />
       </>
     ),
   },

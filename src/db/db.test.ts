@@ -28,7 +28,7 @@ describe('migrations', () => {
 
   it('le schéma Drizzle correspond aux colonnes réelles', async () => {
     const tables = Object.values(schema).filter((t) => is(t, PgTable)) as PgTable[];
-    expect(tables.length).toBe(25);
+    expect(tables.length).toBe(28);
     for (const table of tables) {
       const r = await base.pool.query<{ column_name: string }>(
         'SELECT column_name FROM information_schema.columns WHERE table_name = $1',
@@ -43,6 +43,19 @@ describe('migrations', () => {
         colonnes: reelles,
       });
     }
+  });
+});
+
+describe('suivis', () => {
+  it('refuse une priorité, une étiquette ou un type inconnus', async () => {
+    const id = '00000000-0000-0000-0000-000000000001';
+    const ajouter = (v: Partial<typeof schema.suivis.$inferInsert>) =>
+      base.db.insert(schema.suivis).values({ cible: 'contact', cibleId: id, ...v });
+    await expect(ajouter({ priorite: 'urgente' as never })).rejects.toThrow();
+    await expect(ajouter({ etapeRadar: 'inconnue' as never })).rejects.toThrow();
+    await expect(ajouter({ cible: 'rdv' as never })).rejects.toThrow();
+    await ajouter({ priorite: 'haute', etapeRadar: 'repondu' });
+    await expect(ajouter({})).rejects.toThrow();
   });
 });
 

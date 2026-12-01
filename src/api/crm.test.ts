@@ -262,8 +262,9 @@ describe('accueil', () => {
   it('donne les indicateurs', async () => {
     const m = await monterSemaine();
     const a = await m.get('/api/crm/accueil');
-    expect(a.indicateurs).toEqual({
-      ouvertes: 3,
+    // « Orpheline » has no meeting: it is at the Radar, not in the pipeline.
+    expect(a.indicateurs).toMatchObject({
+      ouvertes: 2,
       montant: 1500,
       pondere: 250,
       rdvSept: 1,
@@ -274,13 +275,20 @@ describe('accueil', () => {
     expect(a.prochains[0].organisation).toBe('Cave Fictive');
   });
 
+  it('porte la priorité réglée sur la fiche jusqu’à la ligne à traiter', async () => {
+    const m = await monterSemaine();
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.affaire}`, { priorite: 'haute' });
+    const a = await m.get('/api/crm/accueil');
+    expect(a.priorites[0].cible).toMatchObject({ id: m.affaire, priorite: 'haute' });
+    expect(a.priorites[1].cible.priorite).toBeNull();
+  });
+
   it('suit les étapes ouvertes dans l’ordre, puis « Autres »', async () => {
     const m = await monterSemaine();
     const a = await m.get('/api/crm/accueil');
     expect(a.frise).toEqual([
       { id: 'rdv', label: 'Rendez-vous', nombre: 1, montant: 1000 },
       { id: 'offre', label: 'Offre', nombre: 1, montant: 500 },
-      { id: 'autres', label: 'Autres', nombre: 1, montant: 0 },
     ]);
     expect(a.issues).toEqual({ gagnees: 1, perdues: 0 });
   });
@@ -503,5 +511,374 @@ describe('fiches déjà là', () => {
     });
     expect(await pour('x@example.net')).toEqual({ entreprise: null, domaine: 'example.net' });
     expect(await pour(`x@${'gmail.com'}`)).toEqual({ entreprise: null, domaine: null });
+  });
+});
+
+describe('profils, suivis et passages', () => {
+  const profil = async (m: Awaited<ReturnType<typeof monterCrm>>, nom = 'Profil Un') =>
+    (await m.envoyer('POST', '/api/profils', { nom })).json() as { id: string; nom: string };
+
+  it('crée, liste et désactive un profil', async () => {
+    const m = await monterCrm();
+    expect((await m.envoyer('POST', '/api/profils', { nom: '  ' })).statusCode).toBe(400);
+    const p = await profil(m);
+    expect(p).toMatchObject({ nom: 'Profil Un', actif: true });
+    expect((await m.envoyer('POST', '/api/profils', { nom: 'profil un' })).statusCode).toBe(409);
+    expect(
+      (await m.envoyer('PATCH', `/api/profils/${p.id}`, { actif: false })).json(),
+    ).toMatchObject({ actif: false });
+    expect(noms(await m.get('/api/profils'))).toEqual(['Profil Un']);
+    expect(
+      (await m.envoyer('PATCH', '/api/profils/00000000-0000-0000-0000-000000000000', {}))
+        .statusCode,
+    ).toBe(404);
+  });
+
+  it('règle priorité, étiquette, apporteur et gestionnaire, et efface par null', async () => {
+    const m = await monterCrm();
+    const p = await profil(m);
+    const r = await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, {
+      priorite: 'haute',
+      etapeRadar: 'repondu',
+      apporteurId: p.id,
+      gestionnaireId: p.id,
+    });
+    expect(r.json()).toMatchObject({
+      priorite: 'haute',
+      etapeRadar: 'repondu',
+      apporteur: { id: p.id },
+      gestionnaire: { id: p.id },
+      apporteurHerite: false,
+    });
+    const efface = await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, { priorite: null });
+    expect(efface.json()).toMatchObject({ priorite: null, etapeRadar: 'repondu' });
+    expect((await m.get(`/api/opportunites/${m.extension}`)).suivi.apporteur.nom).toBe('Profil Un');
+  });
+
+  it.each([
+    ['type inconnu', '/api/suivis/rdv/00000000-0000-0000-0000-000000000000', {}, 400],
+    ['fiche inconnue', '/api/suivis/contact/00000000-0000-0000-0000-000000000000', {}, 404],
+    [
+      'priorité inconnue',
+      '/api/suivis/contact/00000000-0000-0000-0000-000000000000',
+      { priorite: 'x' },
+      400,
+    ],
+  ])('refuse %s', async (_, url, corps, statut) => {
+    const m = await monterCrm();
+    expect((await m.envoyer('PUT', url, corps)).statusCode).toBe(statut);
+  });
+
+  it('refuse un profil inconnu sans rien écrire', async () => {
+    const m = await monterCrm();
+    const r = await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, {
+      apporteurId: '00000000-0000-0000-0000-000000000000',
+    });
+    expect(r.statusCode).toBe(400);
+    expect(await m.db.select().from(s.suivis)).toEqual([]);
+  });
+
+  it('hérite l’apporteur du contact puis de l’entreprise, jamais le gestionnaire', async () => {
+    const m = await monterCrm();
+    const p = await profil(m);
+    await m.envoyer('PUT', `/api/suivis/entreprise/${m.cave}`, {
+      apporteurId: p.id,
+      gestionnaireId: p.id,
+    });
+    const hérité = (await m.get(`/api/opportunites/${m.extension}`)).suivi;
+    expect(hérité).toMatchObject({
+      apporteur: { id: p.id },
+      apporteurHerite: true,
+      gestionnaire: null,
+    });
+    const q = await profil(m, 'Profil Deux');
+    await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, { apporteurId: q.id });
+    expect((await m.get(`/api/opportunites/${m.extension}`)).suivi.apporteur.id).toBe(q.id);
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, { apporteurId: p.id });
+    expect((await m.get(`/api/opportunites/${m.extension}`)).suivi).toMatchObject({
+      apporteur: { id: p.id },
+      apporteurHerite: false,
+    });
+  });
+
+  it('montre « non attribué » et garde un profil désactivé', async () => {
+    const m = await monterCrm();
+    expect((await m.get(`/api/contacts/${m.alix}`)).suivi).toMatchObject({
+      etapeRadar: null,
+      priorite: null,
+      apporteur: null,
+      gestionnaire: null,
+    });
+    const p = await profil(m);
+    await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, { apporteurId: p.id });
+    await m.envoyer('PATCH', `/api/profils/${p.id}`, { actif: false });
+    expect((await m.get(`/api/contacts/${m.alix}`)).suivi.apporteur).toMatchObject({
+      nom: 'Profil Un',
+      actif: false,
+    });
+  });
+
+  it('place au Radar tant qu’aucun rendez-vous n’est lié, et le retire au premier', async () => {
+    const m = await monterCrm();
+    expect((await m.get(`/api/opportunites/${m.orpheline}`)).suivi.auRadar).toBe(true);
+    const lignes = await m.get('/api/opportunites');
+    expect(lignes.find((o: { id: string }) => o.id === m.orpheline).auRadar).toBe(true);
+    // « Extension » has a meeting tied to it: it is in the pipeline.
+    expect(lignes.find((o: { id: string }) => o.id === m.extension).auRadar).toBe(false);
+    const [rdv] = await m.db
+      .insert(s.rendezVous)
+      .values({ eventId: 'evr', titre: 'Premier', debut: maintenant, fin: maintenant })
+      .returning();
+    await m.db.insert(s.rdvAffaires).values({ rendezVousId: rdv!.id, opportuniteId: m.orpheline });
+    expect((await m.get(`/api/opportunites/${m.orpheline}`)).suivi.auRadar).toBe(false);
+    // A cancelled meeting does not count.
+    await m.db.update(s.rendezVous).set({ statut: 'annule' }).where(eq(s.rendezVous.id, rdv!.id));
+    expect((await m.get(`/api/opportunites/${m.orpheline}`)).suivi.auRadar).toBe(true);
+  });
+
+  it('place une entreprise sans rendez-vous ni vente gagnée au Radar', async () => {
+    const m = await monterCrm();
+    const liste = await m.get('/api/entreprises');
+    const par = (nom: string) => liste.find((e: { nom: string }) => e.nom === nom);
+    // « Cave » has a meeting through its opportunity; « Labo » has won a deal.
+    expect(par('Cave Fictive').auRadar).toBe(false);
+    expect(par('Labo Fictif').auRadar).toBe(false);
+    expect(
+      (await m.get('/api/contacts')).find((c: { id: string }) => c.id === m.seul).auRadar,
+    ).toBe(true);
+  });
+
+  describe('passages d’étape', () => {
+    const preparer = async (reel: boolean) => {
+      const m = await monterCrm({ reel });
+      await m.db
+        .update(s.opportunites)
+        .set({ source: 'hubspot', sourceId: '20' })
+        .where(eq(s.opportunites.id, m.extension));
+      m.faux.objets('deals').push({ id: '20', properties: { dealstage: 'rdv' } });
+      const p = await profil(m);
+      return { m, p };
+    };
+    const passer = (m: Awaited<ReturnType<typeof monterCrm>>, corps: object) =>
+      m.envoyer('POST', `/api/affaires/${m.extension}/etape`, { etape: 'offre', ...corps });
+
+    it('enregistre l’auteur quand l’écriture est réelle', async () => {
+      const { m, p } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      expect((await passer(m, { auteurId: p.id })).json()).toMatchObject({ simulation: false });
+      expect(await m.db.select().from(s.passages)).toMatchObject([
+        { opportuniteId: m.extension, etape: 'offre', auteurId: p.id },
+      ]);
+    });
+
+    it('n’enregistre rien en simulation', async () => {
+      const { m, p } = await preparer(false);
+      expect((await passer(m, { auteurId: p.id })).json()).toEqual({ simulation: true });
+      expect(await m.db.select().from(s.passages)).toEqual([]);
+    });
+
+    it('n’enregistre rien quand HubSpot refuse', async () => {
+      const { m, p } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      m.faux.echouer('/crm/v3/objects/deals', 400);
+      expect((await passer(m, { auteurId: p.id })).statusCode).toBe(502);
+      expect(await m.db.select().from(s.passages)).toEqual([]);
+    });
+
+    it('refuse un auteur inconnu avant tout appel', async () => {
+      const { m } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      const r = await passer(m, { auteurId: '00000000-0000-0000-0000-000000000000' });
+      expect(r.statusCode).toBe(400);
+      expect(m.faux.appels.filter((a) => a.method === 'PATCH')).toEqual([]);
+    });
+
+    it('enregistre un passage sans auteur', async () => {
+      const { m } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      await passer(m, {});
+      expect(await m.db.select().from(s.passages)).toMatchObject([{ auteurId: null }]);
+    });
+  });
+});
+
+describe('Radar : une affaire avancée reste au pipeline', () => {
+  it('ne met pas au Radar une opportunité au-delà de la première étape, même sans rendez-vous', async () => {
+    const m = await monterCrm();
+    await m.db.insert(s.opportunites).values({ titre: 'Avancée', etape: 'offre', montant: 700 });
+    const a = await m.get('/api/crm/accueil');
+    expect(a.radar.fiches.map((f: { nom: string }) => f.nom)).not.toContain('Avancée');
+    // « Extension » (500) and « Avancée » (700), both in the pipeline.
+    expect(a.indicateurs).toMatchObject({ ouvertes: 2, montant: 1200 });
+    const ligne = (await m.get('/api/opportunites')).find(
+      (o: { titre: string }) => o.titre === 'Avancée',
+    );
+    expect(ligne.auRadar).toBe(false);
+  });
+
+  it('garde au Radar une opportunité à la première étape, ou d’étape inconnue', async () => {
+    const m = await monterCrm();
+    const a = await m.get('/api/crm/accueil');
+    const noms = a.radar.fiches.map((f: { nom: string }) => f.nom);
+    expect(noms).toContain('Station');
+    expect(noms).toContain('Orpheline');
+  });
+});
+
+describe('Radar : cas limites', () => {
+  const noms = async (m: Awaited<ReturnType<typeof monterCrm>>) =>
+    (await m.get('/api/crm/accueil')).radar.fiches.map(
+      (f: { type: string; nom: string }) => `${f.type}:${f.nom}`,
+    );
+  const entreprise = async (m: Awaited<ReturnType<typeof monterCrm>>, nom: string) =>
+    (await m.db.insert(s.entreprises).values({ nom }).returning())[0]!;
+  const contact = async (
+    m: Awaited<ReturnType<typeof monterCrm>>,
+    nom: string,
+    entrepriseId: string,
+  ) => (await m.db.insert(s.contacts).values({ nom, entrepriseId }).returning())[0]!;
+
+  it('ne compte pas à part le contact d’une entreprise déjà au Radar par son opportunité', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Radar');
+    await contact(m, 'Contact Radar', e.id);
+    await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Piste Radar', etape: 'rdv', entrepriseId: e.id });
+    const radar = await noms(m);
+    expect(radar).toContain('affaire:Piste Radar');
+    expect(radar).not.toContain('contact:Contact Radar');
+    expect(radar).not.toContain('entreprise:Entreprise Radar');
+  });
+
+  it('laisse au Radar une entreprise dont la seule opportunité est perdue', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Perdue');
+    await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Piste perdue', etape: 'rdv', clos: 'perdu', entrepriseId: e.id });
+    expect(await noms(m)).toContain('entreprise:Entreprise Perdue');
+  });
+
+  it('ne met pas au Radar un collègue d’une entreprise déjà rencontrée', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Vue');
+    const c1 = await contact(m, 'Collègue Un', e.id);
+    await contact(m, 'Collègue Deux', e.id);
+    const [rdv] = await m.db
+      .insert(s.rendezVous)
+      .values({ eventId: 'evc', titre: 'Vu', debut: maintenant, fin: maintenant })
+      .returning();
+    await m.db.insert(s.rdvContacts).values({ rendezVousId: rdv!.id, contactId: c1.id });
+    await m.db.insert(s.rdvEntreprises).values({ rendezVousId: rdv!.id, entrepriseId: e.id });
+    const radar = await noms(m);
+    expect(radar).not.toContain('contact:Collègue Deux');
+    expect(radar).not.toContain('contact:Collègue Un');
+  });
+
+  it('ne met pas au Radar le contact d’une entreprise qui a déjà acheté', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Cliente');
+    await contact(m, 'Contact Cliente', e.id);
+    await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Vente faite', etape: 'signe', clos: 'gagne', entrepriseId: e.id });
+    expect(await noms(m)).not.toContain('contact:Contact Cliente');
+  });
+});
+
+describe('Radar, ventes comptées et contributions', () => {
+  const profil = async (m: Awaited<ReturnType<typeof monterCrm>>, nom: string) =>
+    (await m.envoyer('POST', '/api/profils', { nom })).json() as { id: string };
+
+  it('compte les fiches au Radar sans doublon, par sous-étape', async () => {
+    const m = await monterCrm();
+    // Station, Orpheline (opportunities) and the person without company: « Lou » belongs to a
+    // company that was met.
+    let a = await m.get('/api/crm/accueil');
+    expect(a.radar.total).toBe(3);
+    expect(
+      a.radar.fiches.map((f: { type: string; nom: string }) => `${f.type}:${f.nom}`).sort(),
+    ).toEqual(['affaire:Orpheline', 'affaire:Station', 'contact:lou@example.com']);
+    expect(a.radar.sousEtapes).toEqual([
+      { id: 'a_enrichir', label: 'À enrichir', nombre: 3 },
+      { id: 'pret', label: 'Prêts à contacter', nombre: 0 },
+      { id: 'contacte', label: 'Contactés', nombre: 0 },
+      { id: 'repondu', label: 'Ont répondu', nombre: 0 },
+    ]);
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.affaire}`, { etapeRadar: 'repondu' });
+    a = await m.get('/api/crm/accueil');
+    expect(a.radar.sousEtapes.map((e: { nombre: number }) => e.nombre)).toEqual([2, 0, 0, 1]);
+    // A meeting tied to « Station » takes it out of the Radar.
+    const [rdv] = await m.db
+      .insert(s.rendezVous)
+      .values({ eventId: 'evs', titre: 'Premier', debut: maintenant, fin: maintenant })
+      .returning();
+    await m.db.insert(s.rdvAffaires).values({ rendezVousId: rdv!.id, opportuniteId: m.affaire });
+    a = await m.get('/api/crm/accueil');
+    expect(a.radar.total).toBe(2);
+    expect(a.indicateurs.ouvertes).toBe(2);
+  });
+
+  it('compte une vente apportée seule, gérée seule ou les deux, une fois', async () => {
+    const m = await monterCrm();
+    const p = await profil(m, 'Profil Un');
+    const q = await profil(m, 'Profil Deux');
+    const gagnee = async (titre: string) =>
+      (
+        await m.db
+          .insert(s.opportunites)
+          .values({ titre, etape: 'signe', clos: 'gagne' })
+          .returning()
+      )[0]!.id;
+    const [a1, a2, a3, a4] = [
+      await gagnee('Apportée'),
+      await gagnee('Gérée'),
+      await gagnee('Les deux'),
+      await gagnee('Autre'),
+    ];
+    const poser = (id: string, c: object) => m.envoyer('PUT', `/api/suivis/affaire/${id}`, c);
+    await poser(a1!, { apporteurId: p.id });
+    await poser(a2!, { gestionnaireId: p.id });
+    await poser(a3!, { apporteurId: p.id, gestionnaireId: p.id });
+    await poser(a4!, { apporteurId: q.id, gestionnaireId: q.id });
+    const lire = (query: string) => m.get(`/api/crm/accueil${query}`);
+    // « Ancienne » (won, no attribution) is never counted.
+    expect((await lire(`?profil=${p.id}`)).indicateurs.ventesComptees).toEqual({
+      comptees: 3,
+      objectif: null,
+    });
+    expect((await lire(`?profil=${q.id}`)).indicateurs.ventesComptees.comptees).toBe(1);
+    expect((await lire('')).indicateurs.ventesComptees).toBeNull();
+    expect((await m.app.inject({ url: '/api/crm/accueil?profil=abc', headers })).statusCode).toBe(
+      400,
+    );
+  });
+
+  it('donne l’objectif de la configuration', async () => {
+    const m = await monterCrm({ objectif: 10 });
+    const p = await profil(m, 'Profil Un');
+    expect((await m.get(`/api/crm/accueil?profil=${p.id}`)).indicateurs.ventesComptees).toEqual({
+      comptees: 0,
+      objectif: 10,
+    });
+  });
+
+  it('totalise par profil actif, y compris à zéro', async () => {
+    const m = await monterCrm();
+    const p = await profil(m, 'Profil Un');
+    await profil(m, 'Profil Deux');
+    await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, { apporteurId: p.id });
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, { gestionnaireId: p.id });
+    await m.db
+      .insert(s.passages)
+      .values({ opportuniteId: m.extension, etape: 'offre', auteurId: p.id });
+    const c = await m.get('/api/contributions');
+    expect(c.map((x: { profil: { nom: string } }) => x.profil.nom)).toEqual([
+      'Profil Deux',
+      'Profil Un',
+    ]);
+    expect(c[0]).toMatchObject({ apportees: 0, gerees: 0, ventes: 0, passages: 0 });
+    expect(c[1]).toMatchObject({ apportees: 1, gerees: 1, ventes: 0, passages: 1 });
   });
 });

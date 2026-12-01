@@ -13,16 +13,29 @@ import {
   type Prochaine,
   type Tables,
 } from './lectures.js';
+import { auRadar, etapeRadarDe, type EtapeRadar } from './radar.js';
 import { jourParis, prochaineAction } from './regles.js';
+import {
+  prioriteDe,
+  rendezVousLies,
+  suiviVue,
+  type Priorite,
+  type SuiviVue,
+  type TypeFiche,
+} from './suivis.js';
 import { vueTache, type Base, type TacheVue } from './taches.js';
 
 export type Ref = { id: string; nom: string };
 export type LigneEntreprise = LigneOrganisation & {
+  priorite: Priorite | null;
+  auRadar: boolean;
   position: Position;
   contacts: Ref[];
   opportunites: number;
 };
 export type LigneContact = {
+  priorite: Priorite | null;
+  auRadar: boolean;
   id: string;
   nom: string;
   fonction: string | null;
@@ -34,6 +47,8 @@ export type LigneContact = {
   incomplet: boolean;
 };
 export type LigneOpportunite = {
+  priorite: Priorite | null;
+  auRadar: boolean;
   id: string;
   titre: string;
   entreprise: Ref | null;
@@ -60,6 +75,7 @@ export type FicheCommune = {
   reunions: { id: string; titre: string; debut: string; compteRendu: boolean }[];
   historique: Fiche['historique'];
   engagements: EngagementVue[];
+  suivi: SuiviVue;
 };
 export type FicheDetail = FicheCommune &
   (
@@ -106,13 +122,13 @@ function ordonner(
     .sort((a, b) => rang(a.id) - rang(b.id) || a.nom.localeCompare(b.nom, 'fr'));
 }
 
-function annuaire(t: Tables) {
+export function annuaire(t: Tables) {
   return {
     entreprises: new Map(t.entreprises.map((e) => [e.id, e.nom])),
     contacts: new Map(t.contacts.map((c) => [c.id, c.nom])),
   };
 }
-type Annuaire = ReturnType<typeof annuaire>;
+export type Annuaire = ReturnType<typeof annuaire>;
 
 const entreprisesDuContact = (t: Tables, a: Annuaire, c: Contact) =>
   ordonner(
@@ -158,9 +174,103 @@ const dernierPasse = (activites: Activite[], maintenant: Date) =>
     .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
     ?.at.toISOString() ?? null;
 
-function ligneContact(t: Tables, a: Annuaire, c: Contact, maintenant: Date): LigneContact {
+type RendezVousLies = ReturnType<typeof rendezVousLies>;
+
+// A deal past the first open stage is in the pipeline, with or without a meeting the calendar
+// still holds: the calendar only reaches back a few days.
+function avancee(t: Tables, o: Opportunite) {
+  const ouvertes = t.etapes.filter((e) => !e.clos);
+  const premiere = Math.min(...ouvertes.map((e) => e.ordre));
+  const sienne = ouvertes.find((e) => e.id === o.etape);
+  return sienne !== undefined && sienne.ordre > premiere;
+}
+
+function radarAffaire(t: Tables, a: Annuaire, o: Opportunite, rv: RendezVousLies) {
+  return auRadar({
+    clos: o.clos,
+    horsPipeline: o.horsPipeline,
+    aRendezVous:
+      avancee(t, o) ||
+      rv.affaires.has(o.id) ||
+      entreprisesDeAffaire(t, a, o).some((x) => rv.entreprises.has(x.id)) ||
+      contactsDeAffaire(t, a, o).some((x) => rv.contacts.has(x.id)),
+  });
+}
+// Who is linked to whom, built once: the Radar looks at every record.
+function indexer(t: Tables) {
+  const ajouter = (m: Map<string, Set<string>>, cle: string, valeur: string) =>
+    m.set(cle, (m.get(cle) ?? new Set()).add(valeur));
+  const personnes = new Map<string, Set<string>>();
+  const entreprisesDe = new Map<string, Set<string>>();
+  for (const c of t.contacts) {
+    if (c.entrepriseId) {
+      ajouter(personnes, c.entrepriseId, c.id);
+      ajouter(entreprisesDe, c.id, c.entrepriseId);
+    }
+  }
+  for (const l of t.liens) {
+    ajouter(personnes, l.entrepriseId, l.contactId);
+    ajouter(entreprisesDe, l.contactId, l.entrepriseId);
+  }
+  const parId = new Map(t.affaires.map((o) => [o.id, o]));
+  const affairesE = new Map<string, Set<string>>();
+  const affairesC = new Map<string, Set<string>>();
+  for (const o of t.affaires) {
+    if (o.entrepriseId) ajouter(affairesE, o.entrepriseId, o.id);
+    if (o.contactId) ajouter(affairesC, o.contactId, o.id);
+  }
+  for (const l of t.affaireLiens) ajouter(affairesE, l.entrepriseId, l.opportuniteId);
+  for (const l of t.affaireContacts) ajouter(affairesC, l.contactId, l.opportuniteId);
+  const liste = <T>(m: Map<string, Set<string>>, id: string, vers: (x: string) => T) =>
+    [...(m.get(id) ?? [])].map(vers);
+  return {
+    personnes: (e: string) => liste(personnes, e, (id) => id),
+    entreprisesDe: (c: string) => liste(entreprisesDe, c, (id) => id),
+    affairesE: (e: string) => liste(affairesE, e, (id) => parId.get(id)!),
+    affairesC: (c: string) => liste(affairesC, c, (id) => parId.get(id)!),
+  };
+}
+type Index = ReturnType<typeof indexer>;
+
+const rencontree = (e: string, rv: RendezVousLies, ix: Index) =>
+  rv.entreprises.has(e) ||
+  ix.personnes(e).some((c) => rv.contacts.has(c)) ||
+  ix.affairesE(e).some((o) => rv.affaires.has(o.id));
+const aGagne = (e: string, ix: Index) => ix.affairesE(e).some((o) => o.clos === 'gagne');
+
+function radarEntreprise(id: string, rv: RendezVousLies, ix: Index) {
+  return auRadar({
+    type: 'entreprise',
+    aRendezVous: rencontree(id, rv, ix),
+    aGagne: aGagne(id, ix),
+  });
+}
+// A person is at the Radar only if neither they nor their companies were met or won.
+function radarContact(c: Contact, rv: RendezVousLies, ix: Index) {
+  const affaires = ix.affairesC(c.id);
+  const entreprises = ix.entreprisesDe(c.id);
+  return auRadar({
+    type: 'contact',
+    aRendezVous:
+      rv.contacts.has(c.id) ||
+      affaires.some((o) => rv.affaires.has(o.id)) ||
+      entreprises.some((e) => rencontree(e, rv, ix)),
+    aGagne: affaires.some((o) => o.clos === 'gagne') || entreprises.some((e) => aGagne(e, ix)),
+  });
+}
+
+function ligneContact(
+  t: Tables,
+  a: Annuaire,
+  c: Contact,
+  maintenant: Date,
+  rv: RendezVousLies = rendezVousLies(t),
+  ix: Index = indexer(t),
+): LigneContact {
   const entreprise = entreprisesDuContact(t, a, c)[0] ?? null;
   return {
+    priorite: prioriteDe(t, 'contact', c.id),
+    auRadar: radarContact(c, rv, ix),
     id: c.id,
     nom: c.nom,
     fonction: c.fonction,
@@ -178,12 +288,15 @@ function ligneOpportunite(
   a: Annuaire,
   o: Opportunite,
   maintenant: Date,
+  rv: RendezVousLies = rendezVousLies(t),
 ): LigneOpportunite {
   const suite = prochaineAction({
     texte: o.prochaineEtape,
     taches: t.taches.filter(concerne(t, 'affaire', o.id)),
   });
   return {
+    priorite: prioriteDe(t, 'affaire', o.id),
+    auRadar: radarAffaire(t, a, o, rv),
     id: o.id,
     titre: o.titre,
     entreprise: entreprisesDeAffaire(t, a, o)[0] ?? null,
@@ -202,6 +315,8 @@ function ligneOpportunite(
 export async function listeEntreprises(db: Db, q: string | undefined, maintenant: Date) {
   const t = await charger(db);
   const cherche = sansAccents(q ?? '');
+  const rv = rendezVousLies(t);
+  const ix = indexer(t);
   return parNom(
     t.entreprises
       .filter((e) => sansAccents(`${e.nom} ${e.ville ?? ''}`).includes(cherche))
@@ -209,6 +324,8 @@ export async function listeEntreprises(db: Db, q: string | undefined, maintenant
         const autourDe = autour(t, e.id);
         return {
           ...ligne(t, e, maintenant, autourDe),
+          priorite: prioriteDe(t, 'entreprise', e.id),
+          auRadar: radarEntreprise(e.id, rv, ix),
           position: positionCycle(autourDe.affaires, t.etapes),
           contacts: parNom(autourDe.personnes.map(ref)),
           opportunites: autourDe.affaires.filter((o) => o.clos === null && !o.horsPipeline).length,
@@ -220,21 +337,24 @@ export async function listeEntreprises(db: Db, q: string | undefined, maintenant
 export async function listeContacts(db: Db, q: string | undefined, maintenant: Date) {
   const t = await charger(db);
   const a = annuaire(t);
+  const rv = rendezVousLies(t);
+  const ix = indexer(t);
   const cherche = sansAccents(q ?? '');
   return parNom(
     t.contacts
       .filter((c) => sansAccents(`${c.nom} ${c.email ?? ''}`).includes(cherche))
-      .map((c) => ligneContact(t, a, c, maintenant)),
+      .map((c) => ligneContact(t, a, c, maintenant, rv, ix)),
   );
 }
 
 export async function listeOpportunites(db: Db, q: string | undefined, maintenant: Date) {
   const t = await charger(db);
   const a = annuaire(t);
+  const rv = rendezVousLies(t);
   const cherche = sansAccents(q ?? '');
   return t.affaires
     .filter((o) => sansAccents(o.titre).includes(cherche))
-    .map((o) => ligneOpportunite(t, a, o, maintenant))
+    .map((o) => ligneOpportunite(t, a, o, maintenant, rv))
     .sort((x, y) => x.titre.localeCompare(y.titre, 'fr'));
 }
 
@@ -252,6 +372,7 @@ function commune(
     rendezVous: Set<string>;
     engagements: EngagementVue[];
     maintenant: Date;
+    suivi: SuiviVue;
   },
 ): FicheCommune {
   const seule = e.type === 'affaire' ? e.affaires[0]! : null;
@@ -308,6 +429,7 @@ function commune(
       [...e.activites].sort((a, b) => b.at.getTime() - a.at.getTime()),
     ),
     engagements: e.engagements,
+    suivi: e.suivi,
   };
 }
 
@@ -344,6 +466,11 @@ export async function ficheEntreprise(
     rendezVous,
     engagements: await engagementsDe(db, { entrepriseId: id, contacts }, maintenant),
     maintenant,
+    suivi: suiviVue(t, {
+      type: 'entreprise',
+      id,
+      auRadar: radarEntreprise(id, rendezVousLies(t), indexer(t)),
+    }),
   });
   return {
     ...fiche,
@@ -373,6 +500,11 @@ export async function ficheContact(
     rendezVous: new Set(t.rdvContacts.filter((l) => l.contactId === id).map((l) => l.rendezVousId)),
     engagements: await engagementsDe(db, { contacts: new Set([id]) }, maintenant),
     maintenant,
+    suivi: suiviVue(t, {
+      type: 'contact',
+      id,
+      auRadar: radarContact(c, rendezVousLies(t), indexer(t)),
+    }),
   });
   return {
     ...fiche,
@@ -415,6 +547,13 @@ export async function ficheOpportunite(
       maintenant,
     ),
     maintenant,
+    suivi: suiviVue(t, {
+      type: 'affaire',
+      id,
+      contact: contactsDeAffaire(t, a, o)[0]?.id ?? null,
+      entreprise: entreprisesDeAffaire(t, a, o)[0]?.id ?? null,
+      auRadar: radarAffaire(t, a, o, rendezVousLies(t)),
+    }),
   });
   return {
     ...fiche,
@@ -425,4 +564,57 @@ export async function ficheOpportunite(
       prochaineEtape: o.prochaineEtape,
     },
   };
+}
+
+// Everything at the Radar, counted once: a company or a person already shown through one of
+// its opportunities is not counted again.
+export function fichesAuRadar(t: Tables) {
+  const a = annuaire(t);
+  const rv = rendezVousLies(t);
+  const ix = indexer(t);
+  const affaires = t.affaires.filter((o) => radarAffaire(t, a, o, rv));
+  const enAttente = new Set(affaires.map((o) => o.id));
+  // Already shown through an opportunity waiting for its first meeting.
+  const montree = (e: string) => ix.affairesE(e).some((o) => enAttente.has(o.id));
+  const entreprises = t.entreprises.filter((e) => !montree(e.id) && radarEntreprise(e.id, rv, ix));
+  const dites = new Set(entreprises.map((e) => e.id));
+  const contacts = t.contacts.filter(
+    (c) =>
+      radarContact(c, rv, ix) &&
+      ix.affairesC(c.id).length === 0 &&
+      !ix.entreprisesDe(c.id).some((e) => dites.has(e) || montree(e)),
+  );
+  const etape = (type: TypeFiche, id: string): EtapeRadar =>
+    etapeRadarDe(t.suivis.find((x) => x.cible === type && x.cibleId === id)?.etapeRadar ?? null);
+  return {
+    affaires: new Set(affaires.map((o) => o.id)),
+    fiches: [
+      ...affaires.map((o) => ({
+        type: 'affaire' as const,
+        id: o.id,
+        etape: etape('affaire', o.id),
+      })),
+      ...entreprises.map((e) => ({
+        type: 'entreprise' as const,
+        id: e.id,
+        etape: etape('entreprise', e.id),
+      })),
+      ...contacts.map((c) => ({
+        type: 'contact' as const,
+        id: c.id,
+        etape: etape('contact', c.id),
+      })),
+    ],
+  };
+}
+
+// Who brought and who manages an opportunity, the brought-by inherited when not set on it.
+export function suiviAffaire(t: Tables, o: Opportunite, a: Annuaire = annuaire(t)): SuiviVue {
+  return suiviVue(t, {
+    type: 'affaire',
+    id: o.id,
+    contact: contactsDeAffaire(t, a, o)[0]?.id ?? null,
+    entreprise: entreprisesDeAffaire(t, a, o)[0]?.id ?? null,
+    auRadar: false,
+  });
 }

@@ -4,6 +4,8 @@ import { createTestDb } from '../test/postgres.js';
 import { lireProposition } from './captures/proposition.js';
 import { aTraiter } from './crm/captures.js';
 import { journee } from './crm/journee.js';
+import { accueil } from './crm/accueil.js';
+import { contributions } from './crm/contributions.js';
 import { listeContacts, listeEntreprises, listeOpportunites } from './crm/fiches.js';
 import { listeOrganisations } from './crm/lectures.js';
 import { relances } from './crm/relances.js';
@@ -56,6 +58,49 @@ describe('démonstration', () => {
     expect(etapes.some((e) => e.clos && !e.gagne)).toBe(true);
     const liens = await db.select().from(s.rdvEntreprises);
     expect(liens.length).toBeGreaterThan(0);
+  });
+
+  it('met des fiches à chaque sous-étape du Radar, avec des priorités variées', async () => {
+    const db = await monter();
+    await chargerDemo(db, '2026-12-01');
+    const maintenant = new Date('2026-12-01T07:30:00Z');
+    const a = await accueil(db, maintenant, {});
+    expect(a.radar.sousEtapes.every((e) => e.nombre > 0)).toBe(true);
+    const priorites = new Set((await db.select().from(s.suivis)).map((x) => x.priorite));
+    expect(priorites).toEqual(new Set(['haute', 'moyenne', 'basse', null]));
+  });
+
+  it('compte une vente apportée seule et une vente gérée seule', async () => {
+    const db = await monter();
+    await chargerDemo(db, '2026-12-01');
+    const profils = await db.select().from(s.profils);
+    expect(profils.length).toBeGreaterThanOrEqual(2);
+    const maintenant = new Date('2026-12-01T07:30:00Z');
+    const principal = (await contributions(db)).find((c) => c.ventes >= 2)!;
+    expect(principal).toBeDefined();
+    const a = await accueil(db, maintenant, { profil: principal.profil.id, objectif: 10 });
+    expect(a.indicateurs.ventesComptees).toEqual({ comptees: principal.ventes, objectif: 10 });
+    const suivis = await db.select().from(s.suivis);
+    const seul = (cle: 'apporteurId' | 'gestionnaireId', autre: 'apporteurId' | 'gestionnaireId') =>
+      suivis.some(
+        (x) => x.cible === 'affaire' && x[cle] === principal.profil.id && x[autre] === null,
+      );
+    expect(seul('apporteurId', 'gestionnaireId')).toBe(true);
+    expect(seul('gestionnaireId', 'apporteurId')).toBe(true);
+    expect((await db.select().from(s.passages)).length).toBeGreaterThan(0);
+  });
+
+  it('sort une fiche du Radar quand un rendez-vous lui est lié', async () => {
+    const db = await monter();
+    await chargerDemo(db, '2026-12-01');
+    const maintenant = new Date('2026-12-01T07:30:00Z');
+    const avant = (await accueil(db, maintenant, {})).radar.total;
+    const camping = (await db.select().from(s.entreprises)).find(
+      (e) => e.nom === 'Camping des Tests',
+    )!;
+    const [rdv] = await db.select().from(s.rendezVous);
+    await db.insert(s.rdvEntreprises).values({ rendezVousId: rdv!.id, entrepriseId: camping.id });
+    expect((await accueil(db, maintenant, {})).radar.total).toBeLessThan(avant);
   });
 
   it('remplit la file avec les quatre origines', async () => {

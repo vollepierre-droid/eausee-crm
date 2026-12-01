@@ -1,6 +1,8 @@
 import { Fragment, useRef, useState } from 'react';
 import { Accueil } from '../pages/accueil/Accueil.js';
 import { Recherche } from '../pages/crm/Recherche.js';
+import { Contributions } from '../pages/radar/Contributions.js';
+import { Profil } from '../pages/radar/Profil.js';
 import { Creer } from '../pages/crm/Creer.js';
 import { RendezVous } from '../pages/rendezvous/RendezVous.js';
 import { Agenda } from '../pages/agenda/Agenda.js';
@@ -18,6 +20,7 @@ const RUBRIQUES: { nom: string; vues: Vue[] }[] = [
   { nom: 'Cycle de vente', vues: ['cycle'] },
   { nom: 'Fiches', vues: ['entreprises', 'contacts', 'opportunites', 'activites'] },
   { nom: 'Agenda', vues: ['agenda', 'rendez-vous'] },
+  { nom: 'Contributions', vues: ['contributions'] },
 ];
 
 export function Crm({
@@ -41,7 +44,12 @@ export function Crm({
   return (
     <div className="page">
       <div className="crm-entete">
-        <h1>CRM</h1>
+        <div className="haut">
+          <h1>CRM</h1>
+          <Recherche />
+          <Profil />
+          <Creer apres={relire} />
+        </div>
         <nav aria-label="Rubriques du CRM">
           {RUBRIQUES.map((r) => (
             <a
@@ -53,8 +61,6 @@ export function Crm({
             </a>
           ))}
         </nav>
-        <Recherche />
-        <Creer apres={relire} />
       </div>
       <Fragment key={lecture}>
         {vue === 'accueil' && <Accueil />}
@@ -79,6 +85,7 @@ export function Crm({
         {vue === 'contacts' && <Contacts />}
         {vue === 'opportunites' && <Opportunites />}
         {vue === 'activites' && <Activites />}
+        {vue === 'contributions' && <Contributions />}
       </Fragment>
       {fiche && (
         <Panneau

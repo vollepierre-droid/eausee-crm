@@ -53,6 +53,7 @@ describe('coquille', () => {
       'Cycle de vente',
       'Fiches',
       'Agenda',
+      'Contributions',
     ]);
     expect(
       within(rubriques).getByRole('link', { name: 'Fiches' }).getAttribute('aria-current'),

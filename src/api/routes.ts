@@ -12,6 +12,7 @@ import { semaine } from '../crm/agenda.js';
 import { journee } from '../crm/journee.js';
 import { ERREUR_BLOCS } from '../crm/publication.js';
 import { jourParis } from '../crm/regles.js';
+import { enregistrerPassage, exigerProfil } from '../crm/suivis.js';
 import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
 import type { ReglageRelances } from '../relances/reglage.js';
@@ -188,8 +189,17 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     }),
   );
   app.post('/api/affaires/:id/etape', async (request) => {
-    const { etape } = z.strictObject({ etape: z.string() }).parse(request.body);
-    return ecrire({ op: 'affaire.etape', id: identifiant(request.params), etape });
+    const { etape, auteurId } = z
+      .strictObject({ etape: z.string(), auteurId: z.uuid().optional() })
+      .parse(request.body);
+    const id = identifiant(request.params);
+    await exigerProfil(db, auteurId);
+    const r = await ecrire({ op: 'affaire.etape', id, etape });
+    // Only a real write is a move: a simulation or a refusal leaves no trace.
+    if (!r.simulation) {
+      await enregistrerPassage(db, { opportuniteId: id, etape, auteurId: auteurId ?? null });
+    }
+    return r;
   });
   app.post('/api/notes', async (request) =>
     ecrire({ op: 'note.creer', ...note.parse(request.body) }),

@@ -7,6 +7,7 @@ import { FormulaireActivite, type CiblesActivite } from '../crm/FormulaireActivi
 import { Activites } from './Activites.js';
 import { Details } from './Details.js';
 import type { Ecrire } from './ecriture.js';
+import { Suivi } from '../radar/Suivi.js';
 import { Historique, Note } from './Historique.js';
 
 const CIBLE = {
@@ -56,6 +57,7 @@ export function Vue({
           <Details key={version} fiche={fiche} ecrire={ecrire} signaler={signaler} />
         </div>
       )}
+      <Suivi type={fiche.type} id={fiche.id} suivi={fiche.suivi} relire={relire} />
       <Note cible={{ type: fiche.type, id: fiche.id }} ecrire={ecrire} />
       <div className="ligne">
         <button onClick={() => setPlanifie(true)}>Planifier une activité</button>

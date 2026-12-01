@@ -20,6 +20,14 @@ const etapes = [
 ];
 const position = { genre: 'etape' as const, etapeId: 'offre', label: 'Offre' };
 const commune = {
+  suivi: {
+    etapeRadar: null,
+    priorite: null,
+    apporteur: null,
+    gestionnaire: null,
+    apporteurHerite: false,
+    auRadar: false,
+  },
   position,
   chaine: {
     entreprise: { principal: { id: 'a', nom: 'Cave Fictive' }, autres: 0 },
@@ -118,6 +126,8 @@ const contact: FicheDetail = {
   nom: 'Lou Maquette',
   liens: { ...commune.liens, contacts: [], entreprises: [{ id: 'a', nom: 'Cave Fictive' }] },
   contact: {
+    priorite: null,
+    auRadar: false,
     id: 'p1',
     nom: 'Lou Maquette',
     fonction: 'Gérance',
@@ -144,6 +154,8 @@ const opportunite: FicheDetail = {
   },
   liens: { ...commune.liens, opportunites: [] },
   opportunite: {
+    priorite: null,
+    auRadar: false,
     id: 'o1',
     titre: 'Station',
     entreprise: { id: 'a', nom: 'Cave Fictive' },

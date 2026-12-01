@@ -22,6 +22,8 @@ export type Config = {
   cleChiffrement: string | null;
   planningFichier: string | null;
   relancesFichier: string | null;
+  // Number of sales the pilot aims to take part in; never written in the code.
+  objectifVentes: number | null;
 };
 
 const DOMAINES = 'Commercial,Financement,R&D,Communication,Administratif,Personnel';
@@ -52,6 +54,10 @@ const schema = z.object({
   CLE_CHIFFREMENT: texte,
   PLANNING_FICHIER: texte,
   RELANCES_FICHIER: texte,
+  OBJECTIF_VENTES: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().positive().optional(),
+  ),
 });
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -87,5 +93,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     cleChiffrement: v.CLE_CHIFFREMENT || null,
     planningFichier: v.PLANNING_FICHIER || null,
     relancesFichier: v.RELANCES_FICHIER || null,
+    objectifVentes: v.OBJECTIF_VENTES ?? null,
   };
 }

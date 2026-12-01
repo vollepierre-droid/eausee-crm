@@ -4,6 +4,7 @@ import { useDonnees } from '../../api.js';
 import { date, ou } from '../../format.js';
 import { adresse } from '../../route.js';
 import { Chargement } from '../commun.js';
+import { Priorite } from '../radar/Priorite.js';
 import { libellePosition, Table, type Colonne } from './Table.js';
 
 const COLONNES: Colonne<LigneContact>[] = [
@@ -13,6 +14,7 @@ const COLONNES: Colonne<LigneContact>[] = [
       <>
         <strong>{l.nom}</strong>
         <span className="sous">{l.fonction}</span>
+        <Priorite valeur={l.priorite} />
         {l.incomplet && <span className="badge alerte">À compléter</span>}
       </>
     ),

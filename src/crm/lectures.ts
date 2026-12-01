@@ -57,6 +57,10 @@ export async function charger(db: Db) {
       db.select().from(s.rdvEntreprises),
       db.select().from(s.rdvAffaires),
     ]);
+  const [profils, suivis] = await Promise.all([
+    db.select().from(s.profils),
+    db.select().from(s.suivis),
+  ]);
   const parFiche = new Map<string, (typeof rattaches)[number][]>();
   for (const r of rattaches) parFiche.set(r.ficheId, [...(parFiche.get(r.ficheId) ?? []), r]);
   return {
@@ -74,6 +78,8 @@ export async function charger(db: Db) {
     rdvContacts,
     rdvEntreprises,
     rdvAffaires,
+    profils,
+    suivis,
   };
 }
 export type Tables = Awaited<ReturnType<typeof charger>>;
