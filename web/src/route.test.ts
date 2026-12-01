@@ -16,6 +16,7 @@ describe('adresses', () => {
     expect(lireRoute('#/crm/contacts')).toEqual(crm('contacts'));
     expect(lireRoute('#/crm/opportunites/abc')).toEqual(crm('opportunites', 'abc'));
     expect(lireRoute('#/crm/rendez-vous/r1')).toEqual(crm('rendez-vous', 'r1'));
+    expect(lireRoute('#/crm/contributions')).toEqual(crm('contributions'));
   });
 
   it('renvoie les anciennes adresses vers la vue équivalente', () => {
