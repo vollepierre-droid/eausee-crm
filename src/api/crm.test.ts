@@ -702,32 +702,90 @@ describe('profils, suivis et passages', () => {
   });
 });
 
+describe('Radar : cas limites', () => {
+  const noms = async (m: Awaited<ReturnType<typeof monterCrm>>) =>
+    (await m.get('/api/crm/accueil')).radar.fiches.map(
+      (f: { type: string; nom: string }) => `${f.type}:${f.nom}`,
+    );
+  const entreprise = async (m: Awaited<ReturnType<typeof monterCrm>>, nom: string) =>
+    (await m.db.insert(s.entreprises).values({ nom }).returning())[0]!;
+  const contact = async (
+    m: Awaited<ReturnType<typeof monterCrm>>,
+    nom: string,
+    entrepriseId: string,
+  ) => (await m.db.insert(s.contacts).values({ nom, entrepriseId }).returning())[0]!;
+
+  it('ne compte pas à part le contact d’une entreprise déjà au Radar par son opportunité', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Radar');
+    await contact(m, 'Contact Radar', e.id);
+    await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Piste Radar', etape: 'rdv', entrepriseId: e.id });
+    const radar = await noms(m);
+    expect(radar).toContain('affaire:Piste Radar');
+    expect(radar).not.toContain('contact:Contact Radar');
+    expect(radar).not.toContain('entreprise:Entreprise Radar');
+  });
+
+  it('laisse au Radar une entreprise dont la seule opportunité est perdue', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Perdue');
+    await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Piste perdue', etape: 'rdv', clos: 'perdu', entrepriseId: e.id });
+    expect(await noms(m)).toContain('entreprise:Entreprise Perdue');
+  });
+
+  it('ne met pas au Radar un collègue d’une entreprise déjà rencontrée', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Vue');
+    const c1 = await contact(m, 'Collègue Un', e.id);
+    await contact(m, 'Collègue Deux', e.id);
+    const [rdv] = await m.db
+      .insert(s.rendezVous)
+      .values({ eventId: 'evc', titre: 'Vu', debut: maintenant, fin: maintenant })
+      .returning();
+    await m.db.insert(s.rdvContacts).values({ rendezVousId: rdv!.id, contactId: c1.id });
+    await m.db.insert(s.rdvEntreprises).values({ rendezVousId: rdv!.id, entrepriseId: e.id });
+    const radar = await noms(m);
+    expect(radar).not.toContain('contact:Collègue Deux');
+    expect(radar).not.toContain('contact:Collègue Un');
+  });
+
+  it('ne met pas au Radar le contact d’une entreprise qui a déjà acheté', async () => {
+    const m = await monterCrm();
+    const e = await entreprise(m, 'Entreprise Cliente');
+    await contact(m, 'Contact Cliente', e.id);
+    await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Vente faite', etape: 'signe', clos: 'gagne', entrepriseId: e.id });
+    expect(await noms(m)).not.toContain('contact:Contact Cliente');
+  });
+});
+
 describe('Radar, ventes comptées et contributions', () => {
   const profil = async (m: Awaited<ReturnType<typeof monterCrm>>, nom: string) =>
     (await m.envoyer('POST', '/api/profils', { nom })).json() as { id: string };
 
   it('compte les fiches au Radar sans doublon, par sous-étape', async () => {
     const m = await monterCrm();
-    // Station, Orpheline (opportunities), Lou and the person without company (contacts).
+    // Station, Orpheline (opportunities) and the person without company: « Lou » belongs to a
+    // company that was met.
     let a = await m.get('/api/crm/accueil');
-    expect(a.radar.total).toBe(4);
+    expect(a.radar.total).toBe(3);
     expect(
       a.radar.fiches.map((f: { type: string; nom: string }) => `${f.type}:${f.nom}`).sort(),
-    ).toEqual([
-      'affaire:Orpheline',
-      'affaire:Station',
-      'contact:Lou Maquette',
-      'contact:lou@example.com',
-    ]);
+    ).toEqual(['affaire:Orpheline', 'affaire:Station', 'contact:lou@example.com']);
     expect(a.radar.sousEtapes).toEqual([
-      { id: 'a_enrichir', label: 'À enrichir', nombre: 4 },
+      { id: 'a_enrichir', label: 'À enrichir', nombre: 3 },
       { id: 'pret', label: 'Prêts à contacter', nombre: 0 },
       { id: 'contacte', label: 'Contactés', nombre: 0 },
       { id: 'repondu', label: 'Ont répondu', nombre: 0 },
     ]);
     await m.envoyer('PUT', `/api/suivis/affaire/${m.affaire}`, { etapeRadar: 'repondu' });
     a = await m.get('/api/crm/accueil');
-    expect(a.radar.sousEtapes.map((e: { nombre: number }) => e.nombre)).toEqual([3, 0, 0, 1]);
+    expect(a.radar.sousEtapes.map((e: { nombre: number }) => e.nombre)).toEqual([2, 0, 0, 1]);
     // A meeting tied to « Station » takes it out of the Radar.
     const [rdv] = await m.db
       .insert(s.rendezVous)
@@ -735,7 +793,7 @@ describe('Radar, ventes comptées et contributions', () => {
       .returning();
     await m.db.insert(s.rdvAffaires).values({ rendezVousId: rdv!.id, opportuniteId: m.affaire });
     a = await m.get('/api/crm/accueil');
-    expect(a.radar.total).toBe(3);
+    expect(a.radar.total).toBe(2);
     expect(a.indicateurs.ouvertes).toBe(2);
   });
 

@@ -1,7 +1,7 @@
 import type { Db } from '../db/index.js';
 import * as s from '../db/schema.js';
 import { venteComptee } from './attribution.js';
-import { suiviAffaire } from './fiches.js';
+import { annuaire, suiviAffaire } from './fiches.js';
 import { charger } from './lectures.js';
 import { listeProfils, type Profil } from './suivis.js';
 
@@ -20,10 +20,12 @@ export async function contributions(db: Db): Promise<Contribution[]> {
     listeProfils(db),
     db.select().from(s.passages),
   ]);
+  const ann = annuaire(t);
+  // Only won sales are looked at: nothing else can count.
   const ventes = t.affaires
-    .filter((o) => !o.horsPipeline)
+    .filter((o) => !o.horsPipeline && o.clos === 'gagne')
     .map((o) => {
-      const v = suiviAffaire(t, o);
+      const v = suiviAffaire(t, o, ann);
       return {
         clos: o.clos,
         apporteur: v.apporteur?.id ?? null,

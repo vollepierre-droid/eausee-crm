@@ -122,13 +122,13 @@ function ordonner(
     .sort((a, b) => rang(a.id) - rang(b.id) || a.nom.localeCompare(b.nom, 'fr'));
 }
 
-function annuaire(t: Tables) {
+export function annuaire(t: Tables) {
   return {
     entreprises: new Map(t.entreprises.map((e) => [e.id, e.nom])),
     contacts: new Map(t.contacts.map((c) => [c.id, c.nom])),
   };
 }
-type Annuaire = ReturnType<typeof annuaire>;
+export type Annuaire = ReturnType<typeof annuaire>;
 
 const entreprisesDuContact = (t: Tables, a: Annuaire, c: Contact) =>
   ordonner(
@@ -186,22 +186,66 @@ function radarAffaire(t: Tables, a: Annuaire, o: Opportunite, rv: RendezVousLies
       contactsDeAffaire(t, a, o).some((x) => rv.contacts.has(x.id)),
   });
 }
-function radarEntreprise(t: Tables, id: string, rv: RendezVousLies, x = autour(t, id)) {
+// Who is linked to whom, built once: the Radar looks at every record.
+function indexer(t: Tables) {
+  const ajouter = (m: Map<string, Set<string>>, cle: string, valeur: string) =>
+    m.set(cle, (m.get(cle) ?? new Set()).add(valeur));
+  const personnes = new Map<string, Set<string>>();
+  const entreprisesDe = new Map<string, Set<string>>();
+  for (const c of t.contacts) {
+    if (c.entrepriseId) {
+      ajouter(personnes, c.entrepriseId, c.id);
+      ajouter(entreprisesDe, c.id, c.entrepriseId);
+    }
+  }
+  for (const l of t.liens) {
+    ajouter(personnes, l.entrepriseId, l.contactId);
+    ajouter(entreprisesDe, l.contactId, l.entrepriseId);
+  }
+  const parId = new Map(t.affaires.map((o) => [o.id, o]));
+  const affairesE = new Map<string, Set<string>>();
+  const affairesC = new Map<string, Set<string>>();
+  for (const o of t.affaires) {
+    if (o.entrepriseId) ajouter(affairesE, o.entrepriseId, o.id);
+    if (o.contactId) ajouter(affairesC, o.contactId, o.id);
+  }
+  for (const l of t.affaireLiens) ajouter(affairesE, l.entrepriseId, l.opportuniteId);
+  for (const l of t.affaireContacts) ajouter(affairesC, l.contactId, l.opportuniteId);
+  const liste = <T>(m: Map<string, Set<string>>, id: string, vers: (x: string) => T) =>
+    [...(m.get(id) ?? [])].map(vers);
+  return {
+    personnes: (e: string) => liste(personnes, e, (id) => id),
+    entreprisesDe: (c: string) => liste(entreprisesDe, c, (id) => id),
+    affairesE: (e: string) => liste(affairesE, e, (id) => parId.get(id)!),
+    affairesC: (c: string) => liste(affairesC, c, (id) => parId.get(id)!),
+  };
+}
+type Index = ReturnType<typeof indexer>;
+
+const rencontree = (e: string, rv: RendezVousLies, ix: Index) =>
+  rv.entreprises.has(e) ||
+  ix.personnes(e).some((c) => rv.contacts.has(c)) ||
+  ix.affairesE(e).some((o) => rv.affaires.has(o.id));
+const aGagne = (e: string, ix: Index) => ix.affairesE(e).some((o) => o.clos === 'gagne');
+
+function radarEntreprise(id: string, rv: RendezVousLies, ix: Index) {
   return auRadar({
     type: 'entreprise',
-    aRendezVous:
-      rv.entreprises.has(id) ||
-      x.personnes.some((p) => rv.contacts.has(p.id)) ||
-      x.affaires.some((o) => rv.affaires.has(o.id)),
-    aGagne: x.affaires.some((o) => o.clos === 'gagne'),
+    aRendezVous: rencontree(id, rv, ix),
+    aGagne: aGagne(id, ix),
   });
 }
-function radarContact(t: Tables, c: Contact, rv: RendezVousLies) {
-  const affaires = affairesDuContact(t, c.id);
+// A person is at the Radar only if neither they nor their companies were met or won.
+function radarContact(c: Contact, rv: RendezVousLies, ix: Index) {
+  const affaires = ix.affairesC(c.id);
+  const entreprises = ix.entreprisesDe(c.id);
   return auRadar({
     type: 'contact',
-    aRendezVous: rv.contacts.has(c.id) || affaires.some((o) => rv.affaires.has(o.id)),
-    aGagne: affaires.some((o) => o.clos === 'gagne'),
+    aRendezVous:
+      rv.contacts.has(c.id) ||
+      affaires.some((o) => rv.affaires.has(o.id)) ||
+      entreprises.some((e) => rencontree(e, rv, ix)),
+    aGagne: affaires.some((o) => o.clos === 'gagne') || entreprises.some((e) => aGagne(e, ix)),
   });
 }
 
@@ -211,11 +255,12 @@ function ligneContact(
   c: Contact,
   maintenant: Date,
   rv: RendezVousLies = rendezVousLies(t),
+  ix: Index = indexer(t),
 ): LigneContact {
   const entreprise = entreprisesDuContact(t, a, c)[0] ?? null;
   return {
     priorite: prioriteDe(t, 'contact', c.id),
-    auRadar: radarContact(t, c, rv),
+    auRadar: radarContact(c, rv, ix),
     id: c.id,
     nom: c.nom,
     fonction: c.fonction,
@@ -261,6 +306,7 @@ export async function listeEntreprises(db: Db, q: string | undefined, maintenant
   const t = await charger(db);
   const cherche = sansAccents(q ?? '');
   const rv = rendezVousLies(t);
+  const ix = indexer(t);
   return parNom(
     t.entreprises
       .filter((e) => sansAccents(`${e.nom} ${e.ville ?? ''}`).includes(cherche))
@@ -269,7 +315,7 @@ export async function listeEntreprises(db: Db, q: string | undefined, maintenant
         return {
           ...ligne(t, e, maintenant, autourDe),
           priorite: prioriteDe(t, 'entreprise', e.id),
-          auRadar: radarEntreprise(t, e.id, rv, autourDe),
+          auRadar: radarEntreprise(e.id, rv, ix),
           position: positionCycle(autourDe.affaires, t.etapes),
           contacts: parNom(autourDe.personnes.map(ref)),
           opportunites: autourDe.affaires.filter((o) => o.clos === null && !o.horsPipeline).length,
@@ -282,11 +328,12 @@ export async function listeContacts(db: Db, q: string | undefined, maintenant: D
   const t = await charger(db);
   const a = annuaire(t);
   const rv = rendezVousLies(t);
+  const ix = indexer(t);
   const cherche = sansAccents(q ?? '');
   return parNom(
     t.contacts
       .filter((c) => sansAccents(`${c.nom} ${c.email ?? ''}`).includes(cherche))
-      .map((c) => ligneContact(t, a, c, maintenant, rv)),
+      .map((c) => ligneContact(t, a, c, maintenant, rv, ix)),
   );
 }
 
@@ -412,7 +459,7 @@ export async function ficheEntreprise(
     suivi: suiviVue(t, {
       type: 'entreprise',
       id,
-      auRadar: radarEntreprise(t, id, rendezVousLies(t), x),
+      auRadar: radarEntreprise(id, rendezVousLies(t), indexer(t)),
     }),
   });
   return {
@@ -446,7 +493,7 @@ export async function ficheContact(
     suivi: suiviVue(t, {
       type: 'contact',
       id,
-      auRadar: radarContact(t, c, rendezVousLies(t)),
+      auRadar: radarContact(c, rendezVousLies(t), indexer(t)),
     }),
   });
   return {
@@ -514,17 +561,18 @@ export async function ficheOpportunite(
 export function fichesAuRadar(t: Tables) {
   const a = annuaire(t);
   const rv = rendezVousLies(t);
+  const ix = indexer(t);
   const affaires = t.affaires.filter((o) => radarAffaire(t, a, o, rv));
-  const entreprises = t.entreprises.filter((e) => {
-    const x = autour(t, e.id);
-    return x.affaires.length === 0 && radarEntreprise(t, e.id, rv, x);
-  });
+  const enAttente = new Set(affaires.map((o) => o.id));
+  // Already shown through an opportunity waiting for its first meeting.
+  const montree = (e: string) => ix.affairesE(e).some((o) => enAttente.has(o.id));
+  const entreprises = t.entreprises.filter((e) => !montree(e.id) && radarEntreprise(e.id, rv, ix));
   const dites = new Set(entreprises.map((e) => e.id));
   const contacts = t.contacts.filter(
     (c) =>
-      radarContact(t, c, rv) &&
-      affairesDuContact(t, c.id).length === 0 &&
-      !entreprisesDuContact(t, a, c).some((x) => dites.has(x.id)),
+      radarContact(c, rv, ix) &&
+      ix.affairesC(c.id).length === 0 &&
+      !ix.entreprisesDe(c.id).some((e) => dites.has(e) || montree(e)),
   );
   const etape = (type: TypeFiche, id: string): EtapeRadar =>
     etapeRadarDe(t.suivis.find((x) => x.cible === type && x.cibleId === id)?.etapeRadar ?? null);
@@ -551,8 +599,7 @@ export function fichesAuRadar(t: Tables) {
 }
 
 // Who brought and who manages an opportunity, the brought-by inherited when not set on it.
-export function suiviAffaire(t: Tables, o: Opportunite): SuiviVue {
-  const a = annuaire(t);
+export function suiviAffaire(t: Tables, o: Opportunite, a: Annuaire = annuaire(t)): SuiviVue {
   return suiviVue(t, {
     type: 'affaire',
     id: o.id,

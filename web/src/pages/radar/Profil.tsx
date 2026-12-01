@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Profil as Donnee } from '../../../../src/crm/suivis.js';
 import { api, useDonnees } from '../../api.js';
 import { useProfil } from '../../profil.js';
@@ -8,6 +8,18 @@ export function Profil() {
   const { donnees, relire } = useDonnees<Donnee[]>('/api/profils');
   const { courant, choisir } = useProfil();
   const [ajout, setAjout] = useState<string | null>(null);
+  // The profile just created is chosen once the list has been read again with it.
+  const [attendu, setAttendu] = useState<string | null>(null);
+  // A stored choice that no longer names an active profile is forgotten, so that the header
+  // and what is written always agree.
+  useEffect(() => {
+    if (attendu && donnees?.some((p) => p.id === attendu)) {
+      choisir(attendu);
+      setAttendu(null);
+    } else if (courant && donnees && !donnees.some((p) => p.id === courant && p.actif)) {
+      choisir(null);
+    }
+  }, [attendu, courant, donnees, choisir]);
   const [erreur, setErreur] = useState<string | null>(null);
   const creer = async (e: FormEvent) => {
     e.preventDefault();
@@ -15,8 +27,8 @@ export function Profil() {
     setErreur(null);
     try {
       const p = await api<Donnee>('/api/profils', { method: 'POST', body: { nom: ajout } });
+      setAttendu(p.id);
       relire();
-      choisir(p.id);
       setAjout(null);
     } catch (x) {
       setErreur((x as Error).message);

@@ -1,7 +1,7 @@
 import type { Db } from '../db/index.js';
 import { instantParis, minutesParis, plusJours } from '../planification/temps.js';
 import { totaux } from './cycle.js';
-import { fichesAuRadar, suiviAffaire } from './fiches.js';
+import { annuaire, fichesAuRadar, suiviAffaire } from './fiches.js';
 import { prioriteDe } from './suivis.js';
 import { SOUS_ETAPES } from './radar.js';
 import { venteComptee } from './attribution.js';
@@ -115,9 +115,11 @@ export async function accueil(
     t.affaires.filter((a) => !radar.affaires.has(a.id)),
     t.etapes,
   );
+  const ann = annuaire(t);
   const comptees = opts.profil
     ? suivies.filter((o) => {
-        const v = suiviAffaire(t, o);
+        if (o.clos !== 'gagne') return false;
+        const v = suiviAffaire(t, o, ann);
         return venteComptee(
           {
             clos: o.clos,

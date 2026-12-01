@@ -24,8 +24,17 @@ const profilVue = (p: Tables['profils'][number]): Profil => ({
   actif: p.actif,
 });
 
-const propre = (t: Tables, cible: TypeFiche, id: string | null | undefined) =>
-  (id && t.suivis.find((x) => x.cible === cible && x.cibleId === id)) || null;
+// One lookup table per read, so that a screen of many records does not rescan the follow-ups.
+const indexes = new WeakMap<Tables, Map<string, Tables['suivis'][number]>>();
+const propre = (t: Tables, cible: TypeFiche, id: string | null | undefined) => {
+  if (!id) return null;
+  let index = indexes.get(t);
+  if (!index) {
+    index = new Map(t.suivis.map((x) => [`${x.cible}:${x.cibleId}`, x]));
+    indexes.set(t, index);
+  }
+  return index.get(`${cible}:${id}`) ?? null;
+};
 
 // The valid meetings of each kind of record: a cancelled or declined one does not count.
 export function rendezVousLies(t: Tables) {

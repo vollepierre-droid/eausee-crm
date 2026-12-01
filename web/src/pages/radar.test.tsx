@@ -44,6 +44,25 @@ describe('« Je suis »', () => {
     expect((screen.getByLabelText('Je suis') as HTMLSelectElement).value).toBe('p1');
   });
 
+  it('oublie un profil qui n’existe plus ou qui est désactivé', async () => {
+    choisirProfil('disparu');
+    simulerApi({ 'GET /api/profils': [...profils, { id: 'p3', nom: 'Ancien', actif: false }] });
+    render(<Profil />);
+    await screen.findByRole('option', { name: 'Profil Un' });
+    await waitFor(() => expect(localStorage.getItem('eausee-profil')).toBeNull());
+    expect((screen.getByLabelText('Je suis') as HTMLSelectElement).value).toBe('');
+    choisirProfil('p3');
+    await waitFor(() => expect(localStorage.getItem('eausee-profil')).toBeNull());
+  });
+
+  it('garde un profil actif au rechargement', async () => {
+    choisirProfil('p2');
+    simulerApi({ 'GET /api/profils': profils });
+    render(<Profil />);
+    await screen.findByRole('option', { name: 'Profil Un' });
+    expect(localStorage.getItem('eausee-profil')).toBe('p2');
+  });
+
   it('tolère un stockage refusé', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('refusé');

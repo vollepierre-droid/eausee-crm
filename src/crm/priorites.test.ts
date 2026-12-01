@@ -54,6 +54,36 @@ describe('priorites', () => {
     expect(lignes.map((l) => l.cible.id)).toEqual(['a', 'c', 'd']);
   });
 
+  it('classe par priorité à l’intérieur d’une même urgence', () => {
+    const avec = (id: string, priorite: Cible['priorite']) => ({
+      cible: { ...cible(id), priorite },
+    });
+    const lignes = priorites(
+      {
+        ...vide,
+        retards: [
+          { ...avec('r-basse', 'basse'), texte: 'a', date: '2026-11-20' },
+          { ...avec('r-haute', 'haute'), texte: 'b', date: '2026-11-25' },
+          { ...avec('r-aucune', null), texte: 'c', date: '2026-11-10' },
+        ],
+        sansActivite: [
+          { ...avec('s-gros', null), montant: 9000 },
+          { ...avec('s-moyenne', 'moyenne'), montant: 10 },
+          { ...avec('s-haute', 'haute'), montant: 5 },
+        ],
+      },
+      10,
+    );
+    expect(lignes.map((l) => l.cible.id)).toEqual([
+      'r-haute',
+      'r-basse',
+      'r-aucune',
+      's-haute',
+      's-moyenne',
+      's-gros',
+    ]);
+  });
+
   it('s’arrête à cinq lignes', () => {
     const sansActivite = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ cible: cible(`s${n}`), montant: n }));
     expect(priorites({ ...vide, sansActivite })).toHaveLength(5);

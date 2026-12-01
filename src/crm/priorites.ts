@@ -14,7 +14,12 @@ export type Priorite = {
 };
 type Datee = { cible: Cible; texte: string; date: string };
 
-// Ranked by urgency, one line per company (or per record without a company).
+const RANG = { haute: 0, moyenne: 1, basse: 2 } as const;
+const rang = (c: Cible) => (c.priorite ? RANG[c.priorite] : 3);
+const parPriorite = <T extends { cible: Cible }>(a: T, b: T) => rang(a.cible) - rang(b.cible);
+
+// Ranked by urgency, then by priority within each kind, one line per company (or per record
+// without a company).
 export function priorites(
   e: {
     retards: Datee[];
@@ -26,11 +31,11 @@ export function priorites(
 ): Priorite[] {
   const lignes: Priorite[] = [
     ...[...e.retards]
-      .sort((a, b) => a.date.localeCompare(b.date))
+      .sort((a, b) => parPriorite(a, b) || a.date.localeCompare(b.date))
       .map((x) => ({ motif: 'retard' as const, ...x })),
-    ...e.duJour.map((x) => ({ motif: 'jour' as const, ...x })),
+    ...[...e.duJour].sort(parPriorite).map((x) => ({ motif: 'jour' as const, ...x })),
     ...[...e.sansActivite]
-      .sort((a, b) => (b.montant ?? -1) - (a.montant ?? -1))
+      .sort((a, b) => parPriorite(a, b) || (b.montant ?? -1) - (a.montant ?? -1))
       .map((x) => ({
         motif: 'sans_activite' as const,
         cible: x.cible,
@@ -38,7 +43,7 @@ export function priorites(
         date: null,
       })),
     ...[...e.refroidissent]
-      .sort((a, b) => b.jours - a.jours)
+      .sort((a, b) => parPriorite(a, b) || b.jours - a.jours)
       .map((x) => ({
         motif: 'refroidit' as const,
         cible: x.cible,
