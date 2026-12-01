@@ -1,6 +1,6 @@
 # Conception — Radar, priorité et attribution (étape 2)
 
-Date : 1er décembre 2026. Statut : **à valider**.
+Date : 1er décembre 2026. Statut : **validé** le 1er décembre 2026.
 
 Dépôt public : ce document décrit des mécanismes. Les noms des personnes, l'objectif
 de ventes et toute valeur propre à l'entreprise viennent de la base ou de la
@@ -109,7 +109,7 @@ une vente apportée seule est comptée, et Contributions affiche les totaux par 
 
 Découpage des fichiers, noms des routes, libellés des messages, couleurs exactes.
 
-## 10. Choix proposés, à confirmer à la relecture
+## 10. Choix proposés, validés à la relecture
 
 1. Une vente apportée **ou** gérée compte (confirmé par le pilote le 1er décembre 2026).
 2. Le profil courant se règle dans le navigateur, sans compte.
