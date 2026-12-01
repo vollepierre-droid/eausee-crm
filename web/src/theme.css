@@ -1081,3 +1081,84 @@ tr.ouvrable:focus-visible {
   text-align: center;
   font-weight: 800;
 }
+
+/* Search and creation, in the header of the CRM. */
+.crm-entete .recherche {
+  position: relative;
+  flex: 1;
+  min-width: 220px;
+  max-width: 420px;
+  margin-left: auto;
+}
+.recherche input {
+  width: 100%;
+}
+.recherche-liste {
+  position: absolute;
+  z-index: 4;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--brume);
+  border-radius: 14px;
+  background: #fff;
+}
+.recherche-liste li {
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.recherche-liste [aria-selected='true'] {
+  background: var(--vert-fond);
+}
+.creer {
+  position: relative;
+}
+.creer-menu {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--brume);
+  border-radius: 14px;
+  background: #fff;
+}
+.creer-menu button {
+  width: 100%;
+  text-align: left;
+}
+.creer-dialogue {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: auto;
+}
+.indicateurs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.indicateurs a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--brume);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--marine);
+}
+.indicateurs a strong {
+  font: 900 28px var(--titre);
+}
+.indicateurs a.retard strong {
+  color: var(--erreur-texte);
+}

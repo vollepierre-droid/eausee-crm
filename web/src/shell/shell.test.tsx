@@ -49,6 +49,7 @@ describe('coquille', () => {
     expect(screen.getByRole('link', { name: 'CRM' }).getAttribute('aria-current')).toBe('page');
     const rubriques = screen.getByRole('navigation', { name: 'Rubriques du CRM' });
     expect([...rubriques.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
+      'Vue d’ensemble',
       'Cycle de vente',
       'Fiches',
       'Agenda',

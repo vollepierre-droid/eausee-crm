@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Accueil } from '../pages/accueil/Accueil.js';
+import { Recherche } from '../pages/crm/Recherche.js';
+import { Creer } from '../pages/crm/Creer.js';
 import { Agenda } from '../pages/agenda/Agenda.js';
 import { Panneau } from '../pages/fiche/Panneau.js';
 import { Activites } from '../pages/listes/Activites.js';
@@ -10,6 +13,7 @@ import { Cycle } from '../pages/cycle/Cycle.js';
 import { adresse, VUE_DE, type Route, type Vue } from '../route.js';
 
 const RUBRIQUES: { nom: string; vues: Vue[] }[] = [
+  { nom: 'Vue d’ensemble', vues: ['accueil'] },
   { nom: 'Cycle de vente', vues: ['cycle'] },
   { nom: 'Fiches', vues: ['entreprises', 'contacts', 'opportunites', 'activites'] },
   { nom: 'Agenda', vues: ['agenda', 'rendez-vous'] },
@@ -28,8 +32,7 @@ export function Crm({
   const [fond, setFond] = useState<Vue>(route.vue);
   if (!fiche && fond !== route.vue) setFond(route.vue);
   const dessous = fiche ? fond : route.vue;
-  // The overview is not written yet: the companies stand in for it.
-  const vue = dessous === 'accueil' ? 'entreprises' : dessous;
+  const vue = dessous;
   return (
     <div className="page">
       <div className="crm-entete">
@@ -45,10 +48,13 @@ export function Crm({
             </a>
           ))}
         </nav>
+        <Recherche />
+        <Creer />
       </div>
+      {vue === 'accueil' && <Accueil />}
       {vue === 'cycle' && <Cycle />}
       {(vue === 'agenda' || vue === 'rendez-vous') && <Agenda />}
-      {RUBRIQUES[1]!.vues.includes(vue) && <Selecteur courante={vue} />}
+      {RUBRIQUES[2]!.vues.includes(vue) && <Selecteur courante={vue} />}
       {vue === 'entreprises' && <Entreprises domaines={domaines} />}
       {vue === 'contacts' && <Contacts />}
       {vue === 'opportunites' && <Opportunites />}
