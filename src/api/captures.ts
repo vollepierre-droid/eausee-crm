@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { formulaire } from '../captures/note.js';
 import type { Contexte } from '../connecteurs/hubspot/write.js';
+import { cocherEngagement } from '../crm/engagements.js';
 import { valider } from '../crm/valider.js';
 import {
   aTraiter,
@@ -63,6 +64,13 @@ export function registerCaptures(
       identifiant(request.params),
       corps,
     );
+  });
+  app.post('/api/engagements/:id/fait', async (request) => {
+    const { fait } = z.strictObject({ fait: z.boolean() }).parse(request.body);
+    return cocherEngagement(db, contexte, identifiant(request.params), {
+      fait,
+      maintenant: deps.now(),
+    });
   });
   app.get('/api/rendez-vous/:id/compte-rendu', async (request, reply) => {
     await expirer(db, deps.now());
