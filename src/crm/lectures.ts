@@ -81,9 +81,33 @@ export async function charger(db: Db) {
       db.select().from(s.taches),
       db.select().from(s.rattachements),
     ]);
+  const [etapes, affaireContacts, rendezVous, rdvContacts, rdvEntreprises, rdvAffaires] =
+    await Promise.all([
+      db.select().from(s.etapes).orderBy(asc(s.etapes.ordre)),
+      db.select().from(s.affaireContacts),
+      db.select().from(s.rendezVous),
+      db.select().from(s.rdvContacts),
+      db.select().from(s.rdvEntreprises),
+      db.select().from(s.rdvAffaires),
+    ]);
   const parFiche = new Map<string, (typeof rattaches)[number][]>();
   for (const r of rattaches) parFiche.set(r.ficheId, [...(parFiche.get(r.ficheId) ?? []), r]);
-  return { entreprises, contacts, liens, activites, affaires, affaireLiens, taches, parFiche };
+  return {
+    entreprises,
+    contacts,
+    liens,
+    activites,
+    affaires,
+    affaireLiens,
+    taches,
+    parFiche,
+    etapes,
+    affaireContacts,
+    rendezVous,
+    rdvContacts,
+    rdvEntreprises,
+    rdvAffaires,
+  };
 }
 export type Tables = Awaited<ReturnType<typeof charger>>;
 
@@ -121,7 +145,11 @@ export function autour(t: Tables, entrepriseId: string) {
   };
 }
 
-function ligne(t: Tables, e: Tables['entreprises'][number], maintenant: Date): LigneOrganisation {
+export function ligne(
+  t: Tables,
+  e: Tables['entreprises'][number],
+  maintenant: Date,
+): LigneOrganisation {
   const a = autour(t, e.id);
   // A meeting still to come is not an exchange yet.
   const dernier = a.activites.find((x) => x.at <= maintenant)?.at ?? null;
@@ -168,6 +196,34 @@ export async function listeOrganisations(
     .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
 }
 
+export function historiqueDe(t: Tables, activites: Tables['activites']): Fiche['historique'] {
+  const noms = new Map(t.contacts.map((c) => [c.id, c.nom]));
+  return activites.map((x) => ({
+    id: x.id,
+    type: x.type,
+    titre: x.titre,
+    at: x.at.toISOString(),
+    resume: x.resume,
+    personne:
+      [x.contactId, ...(t.parFiche.get(x.id) ?? []).map((r) => r.cibleId)]
+        .map((id) => (id ? noms.get(id) : undefined))
+        .find((nom) => nom !== undefined) ?? null,
+  }));
+}
+
+export function detailEntreprise(
+  t: Tables,
+  e: Tables['entreprises'][number],
+  maintenant: Date,
+): Fiche['organisation'] {
+  return {
+    ...ligne(t, e, maintenant),
+    contexte: e.contexte,
+    site: e.domaine,
+    prochaineActionSaisie: e.prochaineAction,
+  };
+}
+
 export async function ficheOrganisation(
   db: Db,
   id: string,
@@ -177,8 +233,7 @@ export async function ficheOrganisation(
   const e = t.entreprises.find((x) => x.id === id);
   if (!e) return null;
   const a = autour(t, e.id);
-  const labels = new Map((await db.select().from(s.etapes)).map((x) => [x.id, x.label]));
-  const noms = new Map(a.personnes.map((p) => [p.id, p.nom]));
+  const labels = new Map(t.etapes.map((x) => [x.id, x.label]));
   const engagements = await engagementsDe(
     db,
     { entrepriseId: e.id, contacts: new Set(a.personnes.map((p) => p.id)) },
@@ -186,12 +241,7 @@ export async function ficheOrganisation(
   );
   return {
     engagements,
-    organisation: {
-      ...ligne(t, e, maintenant),
-      contexte: e.contexte,
-      site: e.domaine,
-      prochaineActionSaisie: e.prochaineAction,
-    },
+    organisation: detailEntreprise(t, e, maintenant),
     personnes: a.personnes
       .sort((x, y) => x.nom.localeCompare(y.nom, 'fr'))
       .map((p) => ({
@@ -203,17 +253,8 @@ export async function ficheOrganisation(
         baseLegale: p.baseLegale,
         prochaineAction: p.prochaineAction,
       })),
-    historique: a.activites.map((x) => ({
-      id: x.id,
-      type: x.type,
-      titre: x.titre,
-      at: x.at.toISOString(),
-      resume: x.resume,
-      personne:
-        [x.contactId, ...(t.parFiche.get(x.id) ?? []).map((r) => r.cibleId)]
-          .map((id) => (id ? noms.get(id) : undefined))
-          .find((nom) => nom !== undefined) ?? null,
-    })),
+    // The historique only names people of this company.
+    historique: historiqueDe({ ...t, contacts: a.personnes }, a.activites),
     affaires: a.affaires.map((x) => ({
       id: x.id,
       titre: x.titre,

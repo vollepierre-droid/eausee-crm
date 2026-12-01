@@ -21,6 +21,7 @@ import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
 import type { ReglageRelances } from '../relances/reglage.js';
 import { registerRelances } from './relances.js';
+import { registerCrm } from './crm.js';
 import { registerCaptures } from './captures.js';
 import { registerExecutant } from './executant.js';
 import { identifiant } from './identifiant.js';
@@ -147,6 +148,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   registerRelances(app, deps, contexte);
   registerCaptures(app, deps, contexte);
   registerExecutant(app, deps);
+  registerCrm(app, deps);
 
   app.get('/api/organisations', async (request) => {
     const f = filtres.parse(request.query);
