@@ -870,3 +870,93 @@ main.plein {
   gap: 8px;
   align-items: center;
 }
+
+/* A record, over the screen it was opened from. */
+.fiche-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(10 42 79 / 35%);
+}
+.fiche-panneau {
+  width: min(760px, 100%);
+  height: 100%;
+  overflow: auto;
+  padding: 20px 24px;
+  background: var(--ecume);
+}
+.fiche-panneau > * {
+  flex-shrink: 0;
+}
+.fiche-panneau h2 {
+  margin: 0;
+  font-size: 26px;
+}
+h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.chaine {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.chaine > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid var(--brume);
+  border-radius: 14px;
+  background: #fff;
+}
+.chaine > div:has([aria-current]) {
+  border-color: var(--vert);
+  background: var(--vert-fond);
+}
+.frise-fiche {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.frise-fiche ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.frise-fiche li > * {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--brume);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+}
+.frise-fiche [aria-current] {
+  border-color: var(--vert);
+  background: var(--vert-fond);
+  color: var(--vert-texte);
+  font-weight: 800;
+}
+.onglets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--brume);
+  padding-bottom: 8px;
+}
+.onglets [aria-selected='true'] {
+  background: var(--vert-fond);
+  color: var(--vert-texte);
+}

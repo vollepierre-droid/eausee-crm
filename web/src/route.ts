@@ -32,3 +32,10 @@ export function adresse(vue: Vue, id?: string): string {
   if (vue === 'accueil') return '#/crm';
   return id ? `#/crm/${vue}/${id}` : `#/crm/${vue}`;
 }
+
+// The list each kind of record opens over.
+export const VUE_DE = {
+  entreprise: 'entreprises',
+  contact: 'contacts',
+  affaire: 'opportunites',
+} as const;

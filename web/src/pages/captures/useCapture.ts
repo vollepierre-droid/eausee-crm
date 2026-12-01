@@ -5,6 +5,7 @@ import { api } from '../../api.js';
 export type Nouveau = {
   type: CaptureVue['type'];
   entrepriseId?: string | undefined;
+  contactId?: string | undefined;
   rendezVousId?: string | undefined;
 };
 const DELAI_MS = 1000;

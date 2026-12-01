@@ -1,24 +1,16 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import type { Semaine } from '../../../../src/crm/agenda.js';
 import { annonceEcriture, api, useDonnees } from '../../api.js';
 import { Chargement, Titre } from '../commun.js';
 import { Actions } from './Actions.js';
-import { TYPES, type Gestes } from './commun.js';
-import {
-  instantParis,
-  jourParis,
-  lundiDe,
-  memeHeure,
-  nomJour,
-  plusJours,
-  titreSemaine,
-} from './dates.js';
+import type { Gestes } from './commun.js';
+import { FormulaireActivite } from '../crm/FormulaireActivite.js';
+import { jourParis, lundiDe, memeHeure, nomJour, plusJours, titreSemaine } from './dates.js';
 import { Grille } from './Grille.js';
 import { Liste } from './Liste.js';
 import { Tableau } from './Tableau.js';
 
 const VUES = ['Jour', 'Semaine', 'Liste', 'Tableau'] as const;
-const HEURE_NOUVELLE = 9 * 60 + 30;
 type Message = { texte: string; erreur: boolean } | null;
 
 export function Agenda() {
@@ -27,9 +19,8 @@ export function Agenda() {
   const [ancre, setAncre] = useState(aujourdhui);
   const [blocs, setBlocs] = useState(true);
   const [message, setMessage] = useState<Message>(null);
-  const [nouvelle, setNouvelle] = useState<{ titre: string; type: string; jour: string } | null>(
-    null,
-  );
+  // The day a new activity is being written for.
+  const [nouvelle, setNouvelle] = useState<string | null>(null);
   const lundi = lundiDe(ancre);
   const { donnees, erreur, relire } = useDonnees<Semaine>(
     `/api/agenda?du=${lundi}&au=${plusJours(lundi, 6)}`,
@@ -79,21 +70,6 @@ export function Agenda() {
     if (!confirm(`Reporter les ${liste.length} tâches en retard à aujourd’hui ?`)) return;
     void envoyer(liste.map((t) => reporter(t.id, memeHeure(t.echeance!, aujourdhui))));
   };
-  const creer = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!nouvelle) return;
-    const ok = await envoyer([
-      {
-        chemin: '/api/taches',
-        body: {
-          titre: nouvelle.titre,
-          type: nouvelle.type,
-          echeance: instantParis(nouvelle.jour, HEURE_NOUVELLE).toISOString(),
-        },
-      },
-    ]);
-    if (ok) setNouvelle(null);
-  };
   const pas = vue === 'Jour' ? 1 : 7;
 
   return (
@@ -116,52 +92,23 @@ export function Agenda() {
               {v}
             </button>
           ))}
-          <button
-            className="principal"
-            onClick={() => setNouvelle({ titre: '', type: 'tache', jour: ancre })}
-          >
+          <button className="principal" onClick={() => setNouvelle(ancre)}>
             Nouvelle tâche
           </button>
         </div>
       </div>
-      {nouvelle && (
-        <form className="carte ligne" onSubmit={(e) => void creer(e)}>
-          <label className="champ">
-            Sujet
-            <input
-              value={nouvelle.titre}
-              onChange={(e) => setNouvelle({ ...nouvelle, titre: e.target.value })}
-            />
-          </label>
-          <label className="champ">
-            Type
-            <select
-              value={nouvelle.type}
-              onChange={(e) => setNouvelle({ ...nouvelle, type: e.target.value })}
-            >
-              {Object.entries(TYPES).map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="champ">
-            Jour
-            <input
-              type="date"
-              value={nouvelle.jour}
-              onChange={(e) => setNouvelle({ ...nouvelle, jour: e.target.value })}
-            />
-          </label>
-          <button
-            type="submit"
-            className="principal"
-            disabled={!nouvelle.titre.trim() || !nouvelle.jour}
-          >
-            Ajouter
-          </button>
-        </form>
+      {nouvelle !== null && (
+        <FormulaireActivite
+          key={nouvelle}
+          jour={nouvelle}
+          cibles={{}}
+          annuler={() => setNouvelle(null)}
+          apres={() => {
+            setNouvelle(null);
+            setMessage({ texte: annonceEcriture({ simulation: false }), erreur: false });
+            relire();
+          }}
+        />
       )}
       {message && (
         <p

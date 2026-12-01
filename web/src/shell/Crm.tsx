@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Agenda } from '../pages/agenda/Agenda.js';
-import { Fiche } from '../pages/Fiche.js';
+import { Panneau } from '../pages/fiche/Panneau.js';
 import { Organisations } from '../pages/Organisations.js';
 import { Pipeline } from '../pages/Pipeline.js';
-import { adresse, type Route, type Vue } from '../route.js';
+import { adresse, VUE_DE, type Route, type Vue } from '../route.js';
 
 const RUBRIQUES: { nom: string; vues: Vue[] }[] = [
   { nom: 'Cycle de vente', vues: ['cycle'] },
@@ -17,8 +18,14 @@ export function Crm({
   route: Extract<Route, { section: 'crm' }>;
   domaines: string[];
 }) {
+  // A record opens over the screen last shown, and closing it comes back there.
+  const type = (['entreprise', 'contact', 'affaire'] as const).find((t) => VUE_DE[t] === route.vue);
+  const fiche = type && route.id ? { type, id: route.id } : null;
+  const [fond, setFond] = useState<Vue>(route.vue);
+  if (!fiche && fond !== route.vue) setFond(route.vue);
+  const dessous = fiche ? fond : route.vue;
   // The overview is not written yet: the companies stand in for it.
-  const vue = route.vue === 'accueil' ? 'entreprises' : route.vue;
+  const vue = dessous === 'accueil' ? 'entreprises' : dessous;
   return (
     <div className="page">
       <div className="crm-entete">
@@ -40,12 +47,16 @@ export function Crm({
       {(vue === 'entreprises' ||
         vue === 'contacts' ||
         vue === 'opportunites' ||
-        vue === 'activites') &&
-        (vue === 'entreprises' && route.id ? (
-          <Fiche key={route.id} id={route.id} domaines={domaines} />
-        ) : (
-          <Organisations domaines={domaines} />
-        ))}
+        vue === 'activites') && <Organisations domaines={domaines} />}
+      {fiche && (
+        <Panneau
+          key={`${fiche.type}-${fiche.id}`}
+          {...fiche}
+          fermer={() => {
+            location.hash = adresse(dessous);
+          }}
+        />
+      )}
     </div>
   );
 }
