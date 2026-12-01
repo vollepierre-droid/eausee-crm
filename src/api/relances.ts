@@ -1,8 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { Contexte } from '../connecteurs/hubspot/write.js';
+import { creerBrouillon } from '../connecteurs/google/gmail.js';
+import { ErreurDemande, type Contexte } from '../connecteurs/hubspot/write.js';
 import { conclure, ecarter, reporter } from '../crm/conclure.js';
-import { relances } from '../crm/relances.js';
+import { contexteAction } from '../crm/contexte.js';
+import { file, relances } from '../crm/relances.js';
+import { ecrituresReelles } from '../crm/verrou.js';
 import { annulerVentilation, ventilerFile } from '../crm/ventiler.js';
 import type { ApiDeps } from './routes.js';
 
@@ -24,6 +27,13 @@ const ventilation = z.strictObject({
   taches: z.array(z.uuid()).max(10_000).optional(),
 });
 const annulation = z.strictObject({ lot: z.uuid() });
+
+const brouillon = z.strictObject({
+  cle,
+  objet: z.string().max(500),
+  corps: z.string().trim().min(1).max(60_000),
+});
+const demandeContexte = z.object({ cle });
 
 export function registerRelances(
   app: FastifyInstance,
@@ -55,6 +65,23 @@ export function registerRelances(
   app.post('/api/relances/ventiler/annuler', async (request) => {
     const { lot } = annulation.parse(request.body);
     return annulerVentilation(await contexte(), lot);
+  });
+  app.get('/api/relances/contexte', async (request) =>
+    contexteAction(db, deps.google, options(), demandeContexte.parse(request.query).cle),
+  );
+  app.post('/api/relances/brouillon', async (request) => {
+    const corps = brouillon.parse(request.body);
+    if (!deps.google) {
+      throw Object.assign(new Error('Google n’est pas connecté.'), { statusCode: 503 });
+    }
+    const action = (await file(db, options())).actions.find((a) => a.cle === corps.cle);
+    if (!action) throw new ErreurDemande('Cette action a changé : rechargez la file.', 409);
+    // The recipient comes from the record, never from the browser.
+    const a = action.contact?.email;
+    if (!a) throw new ErreurDemande('Ce contact n’a pas d’adresse.');
+    if (!(await ecrituresReelles(db, config)).reelles) return { simulation: true };
+    await creerBrouillon(deps.google, { a, objet: corps.objet, corps: corps.corps });
+    return { simulation: false };
   });
   app.post('/api/relances/ecarter', async (request) =>
     ecarter(db, options(), ecart.parse(request.body)),

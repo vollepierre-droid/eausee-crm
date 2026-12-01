@@ -30,6 +30,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       agenda: deps.agenda ?? null,
       reglage,
       relances,
+      google: deps.google ?? null,
     });
     registerGoogle(app, {
       config,

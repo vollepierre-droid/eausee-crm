@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { fauxGoogle } from '../../test/faux-google.js';
 import { fermer, le, monter } from '../../test/montage-relances.js';
+import { createGoogleClient } from '../connecteurs/google/client.js';
 
 afterEach(fermer);
 
@@ -24,5 +26,84 @@ describe('lecture de la file', () => {
     const m = await monter({ env: { HUBSPOT_PROPRIETAIRE_ID: '1' } });
     await m.tache('Autre', { echeance: le('2026-12-01'), proprietaire: '2' });
     expect((await m.get('/api/relances')).corps.actions).toEqual([]);
+  });
+});
+
+async function avecGoogle(opts: { reel?: boolean; connecte?: boolean } = {}) {
+  const google = fauxGoogle({
+    mails: [
+      {
+        id: 'm1',
+        de: 'lou@example.com',
+        objet: 'Devis',
+        extrait: 'Merci',
+        le: '2026-11-03T10:00:00Z',
+      },
+    ],
+  });
+  const client = createGoogleClient({
+    clientId: 'id',
+    clientSecret: 'change-me',
+    lireRafraichissement: async () => 'rafraichir-change-me',
+    fetch: google.fetch,
+  });
+  const m = await monter({
+    ...(opts.reel === undefined ? {} : { reel: opts.reel }),
+    deps: { google: opts.connecte === false ? null : client },
+  });
+  const e = await m.organisation('Cave Fictive');
+  const c = await m.contact('Lou Maquette', { entrepriseId: e.id, email: 'lou@example.com' });
+  await m.activite(le('2026-11-03'), { contactId: c.id, resume: 'Visite faite' });
+  await m.tache('Rappeler', { contactId: c.id, echeance: le('2026-12-01') });
+  const cle = `entreprise:${e.id}`;
+  const brouillon = () =>
+    m.post('/api/relances/brouillon', { cle, objet: 'Suite', corps: 'Bonjour' });
+  const contexte = () => m.get(`/api/relances/contexte?cle=${cle}`);
+  return { ...m, google, contact: c, brouillon, contexte };
+}
+
+describe('contexte et brouillon', () => {
+  it('joint l’historique de la fiche et les derniers mails', async () => {
+    const m = await avecGoogle();
+    const { corps } = await m.contexte();
+    expect(corps.historique).toEqual([{ date: '2026-11-03', type: 'note', texte: 'Visite faite' }]);
+    expect(corps.mails).toMatchObject([{ objet: 'Devis' }]);
+    expect(corps.erreurMails).toBeNull();
+  });
+  it('garde l’historique quand Gmail refuse ou n’est pas connecté', async () => {
+    const m = await avecGoogle();
+    m.google.echouer((c) => c.startsWith('/gmail'), 403);
+    const refus = (await m.contexte()).corps;
+    expect(refus.mails).toBeNull();
+    expect(refus.erreurMails).toContain('reconnectez Google');
+    expect(refus.historique).toHaveLength(1);
+    const sans = (await (await avecGoogle({ connecte: false })).contexte()).corps;
+    expect(sans.erreurMails).toBe('Google n’est pas connecté.');
+    expect(sans.historique).toHaveLength(1);
+  });
+  it('crée le brouillon pour l’adresse du contact', async () => {
+    const m = await avecGoogle();
+    expect((await m.brouillon()).corps).toEqual({ simulation: false });
+    const brut = Buffer.from(m.google.brouillons[0]!.raw, 'base64url').toString('utf8');
+    expect(brut).toContain('To: lou@example.com');
+  });
+  it('refuse un destinataire venu du navigateur', async () => {
+    const m = await avecGoogle();
+    const r = await m.post('/api/relances/brouillon', {
+      cle: 'x',
+      objet: 'Suite',
+      corps: 'Bonjour',
+      a: 'autre@example.com',
+    });
+    expect(r.statut).toBe(400);
+  });
+  it('n’appelle pas Gmail quand les écritures sont fermées', async () => {
+    const m = await avecGoogle({ reel: false });
+    expect((await m.brouillon()).corps).toEqual({ simulation: true });
+    expect(m.google.appels).toEqual([]);
+  });
+  it('répond 503 sans connexion Google', async () => {
+    const m = await avecGoogle({ connecte: false });
+    expect((await m.brouillon()).statut).toBe(503);
   });
 });

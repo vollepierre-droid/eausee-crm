@@ -35,20 +35,22 @@ const relances = chargerRelances(config.relancesFichier);
 const { clientId, clientSecret, intervalSec } = config.google;
 const cle = config.cleChiffrement;
 let agenda = null;
+let google = null;
 if (clientId && clientSecret && cle) {
-  const google = createGoogleClient({
+  const client = createGoogleClient({
     clientId,
     clientSecret,
     lireRafraichissement: () => lireJeton(base.db, cle),
   });
+  google = client;
   agenda = demarrerPlanificateur(intervalSec, async () => {
     if (!(await aUnJeton(base.db))) return;
-    const r = await syncAgenda(base.db, google);
+    const r = await syncAgenda(base.db, client);
     console.log(`Google Agenda : ${r.lus} lus, ${r.erreurs.length} erreurs`);
   });
   demarrerPlanificateur(60, async () => {
     if (!(await aUnJeton(base.db))) return;
-    await publierBlocs(base.db, google, { config, reglage, maintenant: new Date() });
+    await publierBlocs(base.db, client, { config, reglage, maintenant: new Date() });
   });
 }
 
@@ -60,6 +62,7 @@ const app = buildApp({
   hubspot,
   synchro,
   agenda,
+  google,
   reglage,
   relances,
   ...(existsSync(web) ? { webDir: web } : {}),

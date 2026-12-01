@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z, ZodError } from 'zod';
 import type { Config } from '../config.js';
-import { GoogleError } from '../connecteurs/google/client.js';
+import { GoogleError, type GoogleClient } from '../connecteurs/google/client.js';
 import { aUnJeton } from '../connecteurs/google/jetons.js';
 import { HubspotError, type HubspotClient } from '../connecteurs/hubspot/client.js';
 import type { Planificateur } from '../connecteurs/hubspot/planificateur.js';
@@ -34,6 +34,7 @@ export type ApiDeps = {
   agenda?: Planificateur | null;
   reglage: Reglage;
   relances: ReglageRelances;
+  google: GoogleClient | null;
 };
 export type EtatSource = {
   source: 'hubspot' | 'google';
