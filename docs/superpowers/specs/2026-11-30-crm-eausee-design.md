@@ -193,6 +193,13 @@ maquette validée sert de référence visuelle ; elle est conservée hors du dé
 - **Agenda** : grille des rendez-vous (blocs masquables) et panneau des actions
   (retards, jours, glisser-déposer) ; vues Jour, Semaine, Liste, Tableau.
 
+### Précisions du 1er décembre 2026 (lot 3)
+
+- Le lot 3 est livré en deux parties : **3a** relances (file, séquence, ventilation,
+  brouillons Gmail), puis **3b** capture, dictée et comptes rendus structurés.
+- Le « mail préparé » et la fiche d'appel viennent de **modèles réglables**, dans un
+  fichier privé. Aucune IA en 3a.
+
 ## 8. Règles de la journée
 
 Fonctions pures du module `planification`, paramétrées par la configuration :
