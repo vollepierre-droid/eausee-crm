@@ -18,6 +18,8 @@ afterEach(() => {
 
 const position = { genre: 'etape' as const, etapeId: 'offre', label: 'Offre' };
 const entreprise = (o: Partial<LigneEntreprise>): LigneEntreprise => ({
+  priorite: null,
+  auRadar: false,
   id: 'a',
   nom: 'Cave Fictive',
   secteur: 'Viticulture',
@@ -54,6 +56,8 @@ const entreprises = [
   }),
 ];
 const contact = (o: Partial<LigneContact>): LigneContact => ({
+  priorite: null,
+  auRadar: false,
   id: 'p1',
   nom: 'Alix Démo',
   fonction: 'Gérance',
@@ -70,6 +74,8 @@ const contacts = [
   contact({ id: 'p4', nom: 'lou@example.com', entreprise: null, incomplet: true }),
 ];
 const opportunite = (o: Partial<LigneOpportunite>): LigneOpportunite => ({
+  priorite: null,
+  auRadar: false,
   id: 'o1',
   titre: 'Station',
   entreprise: { id: 'a', nom: 'Cave Fictive' },

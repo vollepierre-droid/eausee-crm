@@ -30,6 +30,8 @@ const etapes = [
   etape('ko', 'Abandonné', 3, true),
 ];
 const affaire = (o: Partial<LigneOpportunite>): LigneOpportunite => ({
+  priorite: null,
+  auRadar: false,
   id: '1',
   titre: 'Station',
   entreprise: { id: 'a', nom: 'Cave Fictive' },

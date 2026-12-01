@@ -13,16 +13,22 @@ import {
   type Prochaine,
   type Tables,
 } from './lectures.js';
+import { auRadar } from './radar.js';
 import { jourParis, prochaineAction } from './regles.js';
+import { prioriteDe, rendezVousLies, suiviVue, type Priorite, type SuiviVue } from './suivis.js';
 import { vueTache, type Base, type TacheVue } from './taches.js';
 
 export type Ref = { id: string; nom: string };
 export type LigneEntreprise = LigneOrganisation & {
+  priorite: Priorite | null;
+  auRadar: boolean;
   position: Position;
   contacts: Ref[];
   opportunites: number;
 };
 export type LigneContact = {
+  priorite: Priorite | null;
+  auRadar: boolean;
   id: string;
   nom: string;
   fonction: string | null;
@@ -34,6 +40,8 @@ export type LigneContact = {
   incomplet: boolean;
 };
 export type LigneOpportunite = {
+  priorite: Priorite | null;
+  auRadar: boolean;
   id: string;
   titre: string;
   entreprise: Ref | null;
@@ -60,6 +68,7 @@ export type FicheCommune = {
   reunions: { id: string; titre: string; debut: string; compteRendu: boolean }[];
   historique: Fiche['historique'];
   engagements: EngagementVue[];
+  suivi: SuiviVue;
 };
 export type FicheDetail = FicheCommune &
   (
@@ -158,9 +167,48 @@ const dernierPasse = (activites: Activite[], maintenant: Date) =>
     .sort((a, b) => b.at.getTime() - a.at.getTime())[0]
     ?.at.toISOString() ?? null;
 
-function ligneContact(t: Tables, a: Annuaire, c: Contact, maintenant: Date): LigneContact {
+type RendezVousLies = ReturnType<typeof rendezVousLies>;
+
+function radarAffaire(t: Tables, a: Annuaire, o: Opportunite, rv: RendezVousLies) {
+  return auRadar({
+    clos: o.clos,
+    horsPipeline: o.horsPipeline,
+    aRendezVous:
+      rv.affaires.has(o.id) ||
+      entreprisesDeAffaire(t, a, o).some((x) => rv.entreprises.has(x.id)) ||
+      contactsDeAffaire(t, a, o).some((x) => rv.contacts.has(x.id)),
+  });
+}
+function radarEntreprise(t: Tables, id: string, rv: RendezVousLies, x = autour(t, id)) {
+  return auRadar({
+    type: 'entreprise',
+    aRendezVous:
+      rv.entreprises.has(id) ||
+      x.personnes.some((p) => rv.contacts.has(p.id)) ||
+      x.affaires.some((o) => rv.affaires.has(o.id)),
+    aGagne: x.affaires.some((o) => o.clos === 'gagne'),
+  });
+}
+function radarContact(t: Tables, c: Contact, rv: RendezVousLies) {
+  const affaires = affairesDuContact(t, c.id);
+  return auRadar({
+    type: 'contact',
+    aRendezVous: rv.contacts.has(c.id) || affaires.some((o) => rv.affaires.has(o.id)),
+    aGagne: affaires.some((o) => o.clos === 'gagne'),
+  });
+}
+
+function ligneContact(
+  t: Tables,
+  a: Annuaire,
+  c: Contact,
+  maintenant: Date,
+  rv: RendezVousLies = rendezVousLies(t),
+): LigneContact {
   const entreprise = entreprisesDuContact(t, a, c)[0] ?? null;
   return {
+    priorite: prioriteDe(t, 'contact', c.id),
+    auRadar: radarContact(t, c, rv),
     id: c.id,
     nom: c.nom,
     fonction: c.fonction,
@@ -178,12 +226,15 @@ function ligneOpportunite(
   a: Annuaire,
   o: Opportunite,
   maintenant: Date,
+  rv: RendezVousLies = rendezVousLies(t),
 ): LigneOpportunite {
   const suite = prochaineAction({
     texte: o.prochaineEtape,
     taches: t.taches.filter(concerne(t, 'affaire', o.id)),
   });
   return {
+    priorite: prioriteDe(t, 'affaire', o.id),
+    auRadar: radarAffaire(t, a, o, rv),
     id: o.id,
     titre: o.titre,
     entreprise: entreprisesDeAffaire(t, a, o)[0] ?? null,
@@ -202,6 +253,7 @@ function ligneOpportunite(
 export async function listeEntreprises(db: Db, q: string | undefined, maintenant: Date) {
   const t = await charger(db);
   const cherche = sansAccents(q ?? '');
+  const rv = rendezVousLies(t);
   return parNom(
     t.entreprises
       .filter((e) => sansAccents(`${e.nom} ${e.ville ?? ''}`).includes(cherche))
@@ -209,6 +261,8 @@ export async function listeEntreprises(db: Db, q: string | undefined, maintenant
         const autourDe = autour(t, e.id);
         return {
           ...ligne(t, e, maintenant, autourDe),
+          priorite: prioriteDe(t, 'entreprise', e.id),
+          auRadar: radarEntreprise(t, e.id, rv, autourDe),
           position: positionCycle(autourDe.affaires, t.etapes),
           contacts: parNom(autourDe.personnes.map(ref)),
           opportunites: autourDe.affaires.filter((o) => o.clos === null && !o.horsPipeline).length,
@@ -220,21 +274,23 @@ export async function listeEntreprises(db: Db, q: string | undefined, maintenant
 export async function listeContacts(db: Db, q: string | undefined, maintenant: Date) {
   const t = await charger(db);
   const a = annuaire(t);
+  const rv = rendezVousLies(t);
   const cherche = sansAccents(q ?? '');
   return parNom(
     t.contacts
       .filter((c) => sansAccents(`${c.nom} ${c.email ?? ''}`).includes(cherche))
-      .map((c) => ligneContact(t, a, c, maintenant)),
+      .map((c) => ligneContact(t, a, c, maintenant, rv)),
   );
 }
 
 export async function listeOpportunites(db: Db, q: string | undefined, maintenant: Date) {
   const t = await charger(db);
   const a = annuaire(t);
+  const rv = rendezVousLies(t);
   const cherche = sansAccents(q ?? '');
   return t.affaires
     .filter((o) => sansAccents(o.titre).includes(cherche))
-    .map((o) => ligneOpportunite(t, a, o, maintenant))
+    .map((o) => ligneOpportunite(t, a, o, maintenant, rv))
     .sort((x, y) => x.titre.localeCompare(y.titre, 'fr'));
 }
 
@@ -252,6 +308,7 @@ function commune(
     rendezVous: Set<string>;
     engagements: EngagementVue[];
     maintenant: Date;
+    suivi: SuiviVue;
   },
 ): FicheCommune {
   const seule = e.type === 'affaire' ? e.affaires[0]! : null;
@@ -308,6 +365,7 @@ function commune(
       [...e.activites].sort((a, b) => b.at.getTime() - a.at.getTime()),
     ),
     engagements: e.engagements,
+    suivi: e.suivi,
   };
 }
 
@@ -344,6 +402,11 @@ export async function ficheEntreprise(
     rendezVous,
     engagements: await engagementsDe(db, { entrepriseId: id, contacts }, maintenant),
     maintenant,
+    suivi: suiviVue(t, {
+      type: 'entreprise',
+      id,
+      auRadar: radarEntreprise(t, id, rendezVousLies(t), x),
+    }),
   });
   return {
     ...fiche,
@@ -373,6 +436,11 @@ export async function ficheContact(
     rendezVous: new Set(t.rdvContacts.filter((l) => l.contactId === id).map((l) => l.rendezVousId)),
     engagements: await engagementsDe(db, { contacts: new Set([id]) }, maintenant),
     maintenant,
+    suivi: suiviVue(t, {
+      type: 'contact',
+      id,
+      auRadar: radarContact(t, c, rendezVousLies(t)),
+    }),
   });
   return {
     ...fiche,
@@ -415,6 +483,13 @@ export async function ficheOpportunite(
       maintenant,
     ),
     maintenant,
+    suivi: suiviVue(t, {
+      type: 'affaire',
+      id,
+      contact: contactsDeAffaire(t, a, o)[0]?.id ?? null,
+      entreprise: entreprisesDeAffaire(t, a, o)[0]?.id ?? null,
+      auRadar: radarAffaire(t, a, o, rendezVousLies(t)),
+    }),
   });
   return {
     ...fiche,

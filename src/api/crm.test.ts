@@ -505,3 +505,191 @@ describe('fiches déjà là', () => {
     expect(await pour(`x@${'gmail.com'}`)).toEqual({ entreprise: null, domaine: null });
   });
 });
+
+describe('profils, suivis et passages', () => {
+  const profil = async (m: Awaited<ReturnType<typeof monterCrm>>, nom = 'Profil Un') =>
+    (await m.envoyer('POST', '/api/profils', { nom })).json() as { id: string; nom: string };
+
+  it('crée, liste et désactive un profil', async () => {
+    const m = await monterCrm();
+    expect((await m.envoyer('POST', '/api/profils', { nom: '  ' })).statusCode).toBe(400);
+    const p = await profil(m);
+    expect(p).toMatchObject({ nom: 'Profil Un', actif: true });
+    expect((await m.envoyer('POST', '/api/profils', { nom: 'profil un' })).statusCode).toBe(409);
+    expect(
+      (await m.envoyer('PATCH', `/api/profils/${p.id}`, { actif: false })).json(),
+    ).toMatchObject({ actif: false });
+    expect(noms(await m.get('/api/profils'))).toEqual(['Profil Un']);
+    expect(
+      (await m.envoyer('PATCH', '/api/profils/00000000-0000-0000-0000-000000000000', {}))
+        .statusCode,
+    ).toBe(404);
+  });
+
+  it('règle priorité, étiquette, apporteur et gestionnaire, et efface par null', async () => {
+    const m = await monterCrm();
+    const p = await profil(m);
+    const r = await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, {
+      priorite: 'haute',
+      etapeRadar: 'repondu',
+      apporteurId: p.id,
+      gestionnaireId: p.id,
+    });
+    expect(r.json()).toMatchObject({
+      priorite: 'haute',
+      etapeRadar: 'repondu',
+      apporteur: { id: p.id },
+      gestionnaire: { id: p.id },
+      apporteurHerite: false,
+    });
+    const efface = await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, { priorite: null });
+    expect(efface.json()).toMatchObject({ priorite: null, etapeRadar: 'repondu' });
+    expect((await m.get(`/api/opportunites/${m.extension}`)).suivi.apporteur.nom).toBe('Profil Un');
+  });
+
+  it.each([
+    ['type inconnu', '/api/suivis/rdv/00000000-0000-0000-0000-000000000000', {}, 400],
+    ['fiche inconnue', '/api/suivis/contact/00000000-0000-0000-0000-000000000000', {}, 404],
+    [
+      'priorité inconnue',
+      '/api/suivis/contact/00000000-0000-0000-0000-000000000000',
+      { priorite: 'x' },
+      400,
+    ],
+  ])('refuse %s', async (_, url, corps, statut) => {
+    const m = await monterCrm();
+    expect((await m.envoyer('PUT', url, corps)).statusCode).toBe(statut);
+  });
+
+  it('refuse un profil inconnu sans rien écrire', async () => {
+    const m = await monterCrm();
+    const r = await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, {
+      apporteurId: '00000000-0000-0000-0000-000000000000',
+    });
+    expect(r.statusCode).toBe(400);
+    expect(await m.db.select().from(s.suivis)).toEqual([]);
+  });
+
+  it('hérite l’apporteur du contact puis de l’entreprise, jamais le gestionnaire', async () => {
+    const m = await monterCrm();
+    const p = await profil(m);
+    await m.envoyer('PUT', `/api/suivis/entreprise/${m.cave}`, {
+      apporteurId: p.id,
+      gestionnaireId: p.id,
+    });
+    const hérité = (await m.get(`/api/opportunites/${m.extension}`)).suivi;
+    expect(hérité).toMatchObject({
+      apporteur: { id: p.id },
+      apporteurHerite: true,
+      gestionnaire: null,
+    });
+    const q = await profil(m, 'Profil Deux');
+    await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, { apporteurId: q.id });
+    expect((await m.get(`/api/opportunites/${m.extension}`)).suivi.apporteur.id).toBe(q.id);
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, { apporteurId: p.id });
+    expect((await m.get(`/api/opportunites/${m.extension}`)).suivi).toMatchObject({
+      apporteur: { id: p.id },
+      apporteurHerite: false,
+    });
+  });
+
+  it('montre « non attribué » et garde un profil désactivé', async () => {
+    const m = await monterCrm();
+    expect((await m.get(`/api/contacts/${m.alix}`)).suivi).toMatchObject({
+      etapeRadar: null,
+      priorite: null,
+      apporteur: null,
+      gestionnaire: null,
+    });
+    const p = await profil(m);
+    await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, { apporteurId: p.id });
+    await m.envoyer('PATCH', `/api/profils/${p.id}`, { actif: false });
+    expect((await m.get(`/api/contacts/${m.alix}`)).suivi.apporteur).toMatchObject({
+      nom: 'Profil Un',
+      actif: false,
+    });
+  });
+
+  it('place au Radar tant qu’aucun rendez-vous n’est lié, et le retire au premier', async () => {
+    const m = await monterCrm();
+    expect((await m.get(`/api/opportunites/${m.orpheline}`)).suivi.auRadar).toBe(true);
+    const lignes = await m.get('/api/opportunites');
+    expect(lignes.find((o: { id: string }) => o.id === m.orpheline).auRadar).toBe(true);
+    // « Extension » has a meeting tied to it: it is in the pipeline.
+    expect(lignes.find((o: { id: string }) => o.id === m.extension).auRadar).toBe(false);
+    const [rdv] = await m.db
+      .insert(s.rendezVous)
+      .values({ eventId: 'evr', titre: 'Premier', debut: maintenant, fin: maintenant })
+      .returning();
+    await m.db.insert(s.rdvAffaires).values({ rendezVousId: rdv!.id, opportuniteId: m.orpheline });
+    expect((await m.get(`/api/opportunites/${m.orpheline}`)).suivi.auRadar).toBe(false);
+    // A cancelled meeting does not count.
+    await m.db.update(s.rendezVous).set({ statut: 'annule' }).where(eq(s.rendezVous.id, rdv!.id));
+    expect((await m.get(`/api/opportunites/${m.orpheline}`)).suivi.auRadar).toBe(true);
+  });
+
+  it('place une entreprise sans rendez-vous ni vente gagnée au Radar', async () => {
+    const m = await monterCrm();
+    const liste = await m.get('/api/entreprises');
+    const par = (nom: string) => liste.find((e: { nom: string }) => e.nom === nom);
+    // « Cave » has a meeting through its opportunity; « Labo » has won a deal.
+    expect(par('Cave Fictive').auRadar).toBe(false);
+    expect(par('Labo Fictif').auRadar).toBe(false);
+    expect(
+      (await m.get('/api/contacts')).find((c: { id: string }) => c.id === m.seul).auRadar,
+    ).toBe(true);
+  });
+
+  describe('passages d’étape', () => {
+    const preparer = async (reel: boolean) => {
+      const m = await monterCrm({ reel });
+      await m.db
+        .update(s.opportunites)
+        .set({ source: 'hubspot', sourceId: '20' })
+        .where(eq(s.opportunites.id, m.extension));
+      m.faux.objets('deals').push({ id: '20', properties: { dealstage: 'rdv' } });
+      const p = await profil(m);
+      return { m, p };
+    };
+    const passer = (m: Awaited<ReturnType<typeof monterCrm>>, corps: object) =>
+      m.envoyer('POST', `/api/affaires/${m.extension}/etape`, { etape: 'offre', ...corps });
+
+    it('enregistre l’auteur quand l’écriture est réelle', async () => {
+      const { m, p } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      expect((await passer(m, { auteurId: p.id })).json()).toMatchObject({ simulation: false });
+      expect(await m.db.select().from(s.passages)).toMatchObject([
+        { opportuniteId: m.extension, etape: 'offre', auteurId: p.id },
+      ]);
+    });
+
+    it('n’enregistre rien en simulation', async () => {
+      const { m, p } = await preparer(false);
+      expect((await passer(m, { auteurId: p.id })).json()).toEqual({ simulation: true });
+      expect(await m.db.select().from(s.passages)).toEqual([]);
+    });
+
+    it('n’enregistre rien quand HubSpot refuse', async () => {
+      const { m, p } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      m.faux.echouer('/crm/v3/objects/deals', 400);
+      expect((await passer(m, { auteurId: p.id })).statusCode).toBe(502);
+      expect(await m.db.select().from(s.passages)).toEqual([]);
+    });
+
+    it('refuse un auteur inconnu avant tout appel', async () => {
+      const { m } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      const r = await passer(m, { auteurId: '00000000-0000-0000-0000-000000000000' });
+      expect(r.statusCode).toBe(400);
+      expect(m.faux.appels.filter((a) => a.method === 'PATCH')).toEqual([]);
+    });
+
+    it('enregistre un passage sans auteur', async () => {
+      const { m } = await preparer(true);
+      await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+      await passer(m, {});
+      expect(await m.db.select().from(s.passages)).toMatchObject([{ auteurId: null }]);
+    });
+  });
+});
