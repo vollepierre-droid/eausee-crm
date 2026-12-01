@@ -1,4 +1,5 @@
 import type { Journee } from '../../../../src/crm/journee.js';
+import { adresse } from '../../route.js';
 import { duree, heure, jourLong } from './temps.js';
 
 export function EnTete({ j, maintenant }: { j: Journee; maintenant: Date }) {
@@ -27,6 +28,9 @@ export function EnTete({ j, maintenant }: { j: Journee; maintenant: Date }) {
           ? `Prochain rendez-vous : ${j.prochain.titre}, ${heure(j.prochain.debut)} · dans ${duree(dans)}`
           : 'Plus de rendez-vous aujourd’hui'}
       </p>
+      <a className="bouton" href={adresse('agenda')}>
+        Voir l’agenda
+      </a>
     </div>
   );
 }

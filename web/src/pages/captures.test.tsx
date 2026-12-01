@@ -2,9 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CaptureVue } from '../../../src/crm/captures.js';
 import { capture } from '../captures-fictives.js';
 import { simulerApi } from '../simuler-api.js';
-import { Captures } from './captures/Captures.js';
+import { ATraiter } from './captures/ATraiter.js';
+import { Saisie } from './captures/Saisie.js';
+import { useCaptures } from './captures/Captures.js';
 
 afterEach(() => {
   cleanup();
@@ -15,6 +18,24 @@ const liste = [
   capture({ demande: 'prete', organisation: { id: 'e', nom: 'Cave Fictive' } }),
   capture({ id: 'c2', type: 'idee', texte: 'Un reportage' }),
 ];
+// The two halves the Secretary places apart, side by side.
+function Hote({
+  inactif,
+  ouvrir,
+  tour,
+}: {
+  inactif: boolean;
+  ouvrir: (c: CaptureVue) => void;
+  tour: number;
+}) {
+  const { donnees, relire } = useCaptures(tour);
+  return (
+    <>
+      <Saisie inactif={inactif} apres={relire} />
+      <ATraiter captures={donnees ?? []} ouvrir={ouvrir} />
+    </>
+  );
+}
 async function monter(o: { inactif?: boolean; routes?: Record<string, unknown> } = {}) {
   const api = simulerApi({
     'GET /api/captures': liste,
@@ -22,7 +43,7 @@ async function monter(o: { inactif?: boolean; routes?: Record<string, unknown> }
     ...o.routes,
   });
   const ouvrir = vi.fn();
-  render(<Captures inactif={o.inactif ?? false} ouvrir={ouvrir} tour={0} />);
+  render(<Hote inactif={o.inactif ?? false} ouvrir={ouvrir} tour={0} />);
   await screen.findByRole('button', { name: /2 captures à traiter/ });
   // The shortcut listener is attached in an effect.
   await act(async () => {});

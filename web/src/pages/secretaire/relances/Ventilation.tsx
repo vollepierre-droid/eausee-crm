@@ -65,7 +65,7 @@ export function Ventilation({
         title="Étale les tâches des actions affichées sur les jours ouvrés suivants."
         onClick={() => void preparer()}
       >
-        Ventiler
+        Ventiler le surplus
       </button>
       {dernierLot && <button onClick={() => void annuler()}>Annuler la ventilation</button>}
       {apercu && (

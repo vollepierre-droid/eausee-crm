@@ -40,6 +40,10 @@ export type Journee = {
   faites: TacheVue[];
   aVenir: { jour: string; titres: string[] }[];
   refroidissent: { id: string; nom: string; jours: number; rythme: number }[];
+  // Open opportunities with no open activity behind them.
+  sansActivite: { id: string; titre: string; organisation: string | null }[];
+  // Meetings of the day over, tied to a record, whose report is not written.
+  aCompteRendu: { id: string; titre: string }[];
 };
 
 export async function rendezVousEntre(db: Db, debut: Date, fin: Date) {
@@ -222,6 +226,28 @@ export async function journee(db: Db, e: { maintenant: Date; reglage: Reglage })
     if (titres.length) aVenir.push({ jour: j, titres });
   }
 
+  const [affaires, liensTaches, liensRdv] = await Promise.all([
+    db.select().from(s.opportunites),
+    db.select().from(s.rattachements).where(eq(s.rattachements.cible, 'affaire')),
+    Promise.all([
+      db.select().from(s.rdvContacts),
+      db.select().from(s.rdvEntreprises),
+      db.select().from(s.rdvAffaires),
+    ]),
+  ]);
+  const suivies = new Set([
+    ...base.taches.filter((t) => !t.faitAt).map((t) => t.opportuniteId),
+    ...liensTaches
+      .filter(
+        (l) => l.objet === 'tache' && base.taches.some((t) => t.id === l.ficheId && !t.faitAt),
+      )
+      .map((l) => l.cibleId),
+  ]);
+  const lies = new Set(liensRdv.flat().map((l) => l.rendezVousId));
+  const termines = (
+    await rendezVousEntre(db, instantParis(jour, 0), instantParis(plusJours(jour, 1), 0))
+  ).filter((r) => r.fin <= maintenant && r.compteRendu === null && lies.has(r.id));
+
   const suivant = rdv.find((r) => r.debut > m);
   const ordre = [...plan.blocs.map((b) => b.tacheId), ...plan.nonPlaces.map((x) => x.id)];
   return {
@@ -249,5 +275,13 @@ export async function journee(db: Db, e: { maintenant: Date; reglage: Reglage })
       jours: o.joursSansEchange!,
       rythme: o.rythmeJours!,
     })),
+    sansActivite: affaires
+      .filter((a) => a.clos === null && !a.horsPipeline && !suivies.has(a.id))
+      .map((a) => ({
+        id: a.id,
+        titre: a.titre,
+        organisation: (a.entrepriseId && base.entreprises.get(a.entrepriseId)?.nom) || null,
+      })),
+    aCompteRendu: termines.map((r) => ({ id: r.id, titre: r.titre })),
   };
 }

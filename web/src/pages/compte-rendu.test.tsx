@@ -367,11 +367,21 @@ describe('Secrétaire', () => {
     faites: [],
     aVenir: [],
     refroidissent: [],
+    sansActivite: [],
+    aCompteRendu: [],
   });
+  const ACCUEIL = {
+    indicateurs: { ouvertes: 0, montant: 0, pondere: 0, rdvSept: 0, prochainRdv: null, retards: 0 },
+    frise: [],
+    issues: { gagnees: 0, perdues: 0 },
+    priorites: [],
+    prochains: [],
+  };
 
   it('ouvre le compte rendu en fin de rendez-vous et le garde quand le mode change', async () => {
     const api = simulerApi({
       'GET /api/journee': journee('fin'),
+      'GET /api/crm/accueil': ACCUEIL,
       'GET /api/captures': [],
       'GET /api/rendez-vous/r1/compte-rendu': capture({
         type: 'compte_rendu',
@@ -392,6 +402,7 @@ describe('Secrétaire', () => {
   it('propose la prise de notes pendant le rendez-vous', async () => {
     simulerApi({
       'GET /api/journee': journee('rdv'),
+      'GET /api/crm/accueil': ACCUEIL,
       'GET /api/captures': [],
       'GET /api/rendez-vous/r1/compte-rendu': () => ({ corps: null }),
     });

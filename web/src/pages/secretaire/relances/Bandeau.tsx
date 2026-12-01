@@ -72,7 +72,7 @@ export function Bandeau({
           disabled={protege || !visibles.length}
           onClick={() => lancer(visibles)}
         >
-          Lancer
+          Enchaîner les relances
         </button>
       </div>
       {erreur && (
