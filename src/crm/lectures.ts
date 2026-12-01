@@ -67,7 +67,7 @@ export type Pipeline = {
 export type Filtres = { domaine?: string; refroidit?: boolean; client?: boolean; q?: string };
 
 // One user, a few thousand rows at most: read the tables and join in memory.
-async function charger(db: Db) {
+export async function charger(db: Db) {
   const [entreprises, contacts, liens, activites, affaires, affaireLiens, taches, rattaches] =
     await Promise.all([
       db.select().from(s.entreprises),
@@ -83,9 +83,9 @@ async function charger(db: Db) {
   for (const r of rattaches) parFiche.set(r.ficheId, [...(parFiche.get(r.ficheId) ?? []), r]);
   return { entreprises, contacts, liens, activites, affaires, affaireLiens, taches, parFiche };
 }
-type Tables = Awaited<ReturnType<typeof charger>>;
+export type Tables = Awaited<ReturnType<typeof charger>>;
 
-function autour(t: Tables, entrepriseId: string) {
+export function autour(t: Tables, entrepriseId: string) {
   const ids = new Set(
     t.liens.filter((l) => l.entrepriseId === entrepriseId).map((l) => l.contactId),
   );

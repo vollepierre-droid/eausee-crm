@@ -20,6 +20,7 @@ import { jourParis } from '../crm/regles.js';
 import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
 import type { ReglageRelances } from '../relances/reglage.js';
+import { registerRelances } from './relances.js';
 import type { Reglage } from '../planification/reglage.js';
 import type { Db } from '../db/index.js';
 import { etatsSources, reglages } from '../db/schema.js';
@@ -144,6 +145,8 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     console.error('Erreur interne :', error.message);
     return envoyer(500, 'Erreur interne.');
   });
+
+  registerRelances(app, deps);
 
   app.get('/api/organisations', async (request) => {
     const f = filtres.parse(request.query);
