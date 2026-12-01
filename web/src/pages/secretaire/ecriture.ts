@@ -48,6 +48,7 @@ export function useActions(relire: () => void) {
     });
   return {
     message,
+    seul,
     fait: (id: string) => envoyer(`/api/taches/${id}/fait`),
     reporter: (id: string) => envoyer(`/api/taches/${id}/reporter`),
     reporterTout,

@@ -591,3 +591,57 @@ main.plein {
   min-height: 36px;
   padding: 0 16px;
 }
+.sec-milieu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sec-milieu > .sec-centre {
+  flex: 1;
+}
+.sec-relances {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+}
+.sec-relances.ouverte {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.sec-relances > * {
+  flex-shrink: 0;
+}
+.sec-bandeau {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.sec-bascule {
+  flex: 1;
+  text-align: left;
+}
+.sec-apercu {
+  flex-basis: 100%;
+}
+.sec-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sec-file button {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  text-align: left;
+}

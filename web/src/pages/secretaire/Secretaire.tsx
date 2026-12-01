@@ -7,6 +7,7 @@ import { useActions } from './ecriture.js';
 import { EnTete } from './EnTete.js';
 import { Frise } from './Frise.js';
 import { Maintenant } from './Maintenant.js';
+import { Bandeau } from './relances/Bandeau.js';
 
 export function Secretaire() {
   const { donnees: j, erreur, relire } = useDonnees<Journee>('/api/journee');
@@ -21,6 +22,7 @@ export function Secretaire() {
     };
   }, [relire]);
 
+  const [liste, setListe] = useState(false);
   const courante = j?.mode === 'bloc' ? j.courant?.tache?.id : undefined;
   const { fait, reporter } = actions;
   useEffect(() => {
@@ -45,7 +47,21 @@ export function Secretaire() {
       <EnTete j={j} maintenant={maintenant} />
       <div className="sec-zones">
         <Frise j={j} maintenant={maintenant} />
-        <Maintenant j={j} maintenant={maintenant} actions={actions} />
+        <div className="sec-milieu">
+          <Bandeau
+            mode={j.mode}
+            finPlage={j.courant?.fin ?? null}
+            ouverte={liste}
+            basculer={() => setListe((o) => !o)}
+            ouvrir={() => {}}
+            tour={0}
+            apresEcriture={relire}
+          />
+          {/* The open list takes the place of « Maintenant », except around a meeting. */}
+          {(!liste || j.mode === 'rdv' || j.mode === 'fin') && (
+            <Maintenant j={j} maintenant={maintenant} actions={actions} />
+          )}
+        </div>
         <Colonne j={j} actions={actions} />
       </div>
     </div>
