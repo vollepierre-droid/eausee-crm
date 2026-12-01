@@ -1,4 +1,5 @@
 import { boolean, date, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { Proposition } from '../captures/proposition.js';
 
 // Types only: the tables are created by src/db/migrations, and a test checks both agree.
 const instant = (nom: string) => timestamp(nom, { withTimezone: true });
@@ -232,4 +233,43 @@ export const reports = pgTable('reports', {
   nouvelle: instant('nouvelle').notNull(),
   creeLe: instant('cree_le').notNull().defaultNow(),
   annuleLe: instant('annule_le'),
+});
+
+export const captures = pgTable('captures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  type: text('type', {
+    enum: ['note', 'idee', 'promesse', 'a_faire', 'compte_rendu'],
+  }).notNull(),
+  texte: text('texte').notNull(),
+  entrepriseId: uuid('entreprise_id'),
+  contactId: uuid('contact_id'),
+  rendezVousId: uuid('rendez_vous_id'),
+  version: integer('version').notNull().default(1),
+  demande: text('demande', {
+    enum: ['aucune', 'en_attente', 'en_cours', 'prete', 'echec'],
+  })
+    .notNull()
+    .default('aucune'),
+  demandeeLe: instant('demandee_le'),
+  priseLe: instant('prise_le'),
+  proposition: jsonb('proposition').$type<Proposition>(),
+  erreur: text('erreur'),
+  // The form being corrected, as the screen left it.
+  brouillon: jsonb('brouillon').$type<Record<string, unknown>>(),
+  ecrit: jsonb('ecrit').$type<Record<string, unknown>>().notNull().default({}),
+  creeeLe: instant('creee_le').notNull().defaultNow(),
+  traiteeLe: instant('traitee_le'),
+});
+
+export const engagements = pgTable('engagements', {
+  ...communes(),
+  sens: text('sens', { enum: ['nous', 'eux'] }).notNull(),
+  texte: text('texte').notNull(),
+  echeance: date('echeance'),
+  faitAt: instant('fait_at'),
+  entrepriseId: uuid('entreprise_id'),
+  contactId: uuid('contact_id'),
+  rendezVousId: uuid('rendez_vous_id'),
+  tacheId: uuid('tache_id'),
+  captureId: uuid('capture_id'),
 });

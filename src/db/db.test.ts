@@ -28,7 +28,7 @@ describe('migrations', () => {
 
   it('le schéma Drizzle correspond aux colonnes réelles', async () => {
     const tables = Object.values(schema).filter((t) => is(t, PgTable)) as PgTable[];
-    expect(tables.length).toBe(23);
+    expect(tables.length).toBe(25);
     for (const table of tables) {
       const r = await base.pool.query<{ column_name: string }>(
         'SELECT column_name FROM information_schema.columns WHERE table_name = $1',
@@ -158,5 +158,67 @@ describe('relances', () => {
       await client.query('SET search_path TO public');
       client.release();
     }
+  });
+});
+
+describe('captures et engagements', () => {
+  it('ajoute ses tables à une base du lot précédent', async () => {
+    const client = await base.pool.connect();
+    try {
+      await client.query('CREATE SCHEMA lot3a');
+      await client.query('SET search_path TO lot3a, public');
+      for (const m of migrations.slice(0, 4)) await client.query(m.sql);
+      const ajout = migrations.find((m) => m.id === '0005_captures');
+      expect(ajout).toBeDefined();
+      await client.query(ajout!.sql);
+      await client.query("INSERT INTO captures (type, texte) VALUES ('note', 'x')");
+      const r = await client.query('SELECT version, demande, ecrit FROM captures');
+      expect(r.rows).toEqual([{ version: 1, demande: 'aucune', ecrit: {} }]);
+    } finally {
+      await client.query('SET search_path TO public');
+      client.release();
+    }
+  });
+
+  it('n’admet qu’un compte rendu ouvert par rendez-vous', async () => {
+    const [r] = await base.db
+      .insert(schema.rendezVous)
+      .values({ eventId: 'cr-1', titre: 'Démo' })
+      .returning();
+    const compteRendu = () =>
+      base.db
+        .insert(schema.captures)
+        .values({ type: 'compte_rendu', texte: 'Notes', rendezVousId: r!.id })
+        .returning();
+    const [premier] = await compteRendu();
+    await expect(compteRendu()).rejects.toThrow();
+    await base.db
+      .update(schema.captures)
+      .set({ traiteeLe: new Date() })
+      .where(eq(schema.captures.id, premier!.id));
+    await expect(compteRendu()).resolves.toHaveLength(1);
+  });
+
+  it('trace la suppression d’un engagement et avance sa date de modification', async () => {
+    const [e] = await base.db
+      .insert(schema.engagements)
+      .values({ sens: 'nous', texte: 'Envoyer le protocole' })
+      .returning();
+    await pause();
+    await base.db
+      .update(schema.engagements)
+      .set({ faitAt: new Date() })
+      .where(eq(schema.engagements.id, e!.id));
+    const [apres] = await base.db
+      .select()
+      .from(schema.engagements)
+      .where(eq(schema.engagements.id, e!.id));
+    expect(apres!.updatedAt.getTime()).toBeGreaterThan(e!.updatedAt.getTime());
+    await base.db.delete(schema.engagements).where(eq(schema.engagements.id, e!.id));
+    const s = await base.db
+      .select()
+      .from(schema.suppressions)
+      .where(eq(schema.suppressions.ficheId, e!.id));
+    expect(s).toMatchObject([{ objet: 'engagement' }]);
   });
 });
