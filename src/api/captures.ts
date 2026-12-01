@@ -1,5 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { formulaire } from '../captures/note.js';
+import type { Contexte } from '../connecteurs/hubspot/write.js';
+import { valider } from '../crm/valider.js';
 import {
   aTraiter,
   compteRenduOuvert,
@@ -28,7 +31,13 @@ const modification = z.strictObject({
   brouillon: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
-export function registerCaptures(app: FastifyInstance, deps: ApiDeps): void {
+const validation = z.strictObject({ version: z.number().int().positive(), formulaire });
+
+export function registerCaptures(
+  app: FastifyInstance,
+  deps: ApiDeps,
+  contexte: () => Promise<Contexte>,
+): void {
   const { db } = deps;
   app.get('/api/captures', async () => {
     await expirer(db, deps.now());
@@ -46,6 +55,15 @@ export function registerCaptures(app: FastifyInstance, deps: ApiDeps): void {
   app.post('/api/captures/:id/ecarter', async (request) =>
     ecarterCapture(db, identifiant(request.params), deps.now()),
   );
+  app.post('/api/captures/:id/valider', async (request) => {
+    const corps = validation.parse(request.body);
+    return valider(
+      await contexte(),
+      { maintenant: deps.now(), reglage: deps.reglage },
+      identifiant(request.params),
+      corps,
+    );
+  });
   app.get('/api/rendez-vous/:id/compte-rendu', async (request, reply) => {
     await expirer(db, deps.now());
     const r = await compteRenduOuvert(db, identifiant(request.params));

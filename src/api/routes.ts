@@ -143,7 +143,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   });
 
   registerRelances(app, deps, contexte);
-  registerCaptures(app, deps);
+  registerCaptures(app, deps, contexte);
   registerExecutant(app, deps);
 
   app.get('/api/organisations', async (request) => {
