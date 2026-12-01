@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { Fiche as Donnees } from '../../../src/crm/lectures.js';
 import { useDonnees } from '../api.js';
 import { date, montant } from '../format.js';
+import { Engagements } from './captures/Engagements.js';
+import { Panneau } from './captures/Panneau.js';
 import { Chargement, Titre } from './commun.js';
 import { Champs } from './fiche/Champs.js';
 import { useEcriture } from './fiche/ecriture.js';
@@ -25,6 +27,7 @@ export function Fiche({ id, domaines }: { id: string; domaines: string[] }) {
     setARafraichir(true);
     relire();
   });
+  const [compteRendu, setCompteRendu] = useState(false);
   if (!donnees) return <Chargement erreur={erreur} />;
   const o = donnees.organisation;
   return (
@@ -35,6 +38,21 @@ export function Fiche({ id, domaines }: { id: string; domaines: string[] }) {
         titre={o.nom}
       />
       {erreur && <Chargement erreur={erreur} />}
+      <div className="ligne">
+        <button className="principal" onClick={() => setCompteRendu(true)}>
+          Ajouter un compte rendu
+        </button>
+      </div>
+      {compteRendu && (
+        <Panneau
+          capture={null}
+          nouveau={{ type: 'compte_rendu', entrepriseId: id }}
+          fermer={() => {
+            setCompteRendu(false);
+            relire();
+          }}
+        />
+      )}
       {message && (
         <p
           className={message.erreur ? 'bandeau erreur' : 'bandeau'}
@@ -57,6 +75,7 @@ export function Fiche({ id, domaines }: { id: string; domaines: string[] }) {
             <div className="texte-libre">{o.contexte ?? 'Aucun contexte renseigné.'}</div>
             {o.prochaineAction.date && <p>Prochaine échéance : {date(o.prochaineAction.date)}</p>}
           </section>
+          <Engagements engagements={donnees.engagements} relire={relire} />
           <Historique entrepriseId={id} historique={donnees.historique} ecrire={ecrire} />
         </div>
         <div className="page">

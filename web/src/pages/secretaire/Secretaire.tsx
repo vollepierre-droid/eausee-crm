@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import type { CaptureVue } from '../../../../src/crm/captures.js';
 import type { Journee } from '../../../../src/crm/journee.js';
 import type { ActionPreparee } from '../../../../src/crm/relances.js';
 import { useDonnees } from '../../api.js';
 import { Captures } from '../captures/Captures.js';
+import { Panneau } from '../captures/Panneau.js';
+import { lireCompteRendu } from '../captures/useCompteRendu.js';
 import { Chargement } from '../commun.js';
 import { Colonne } from './Colonne.js';
 import { useActions } from './ecriture.js';
@@ -31,8 +34,22 @@ export function Secretaire() {
     reportsJours: number[];
   } | null>(null);
   const [tour, setTour] = useState(0);
-  // While a sequence is open, even hidden, the shortcuts act on nothing behind it.
-  const courante = j?.mode === 'bloc' && !sequence ? j.courant?.tache?.id : undefined;
+  const [panneau, setPanneau] = useState<{
+    capture: CaptureVue | null;
+    rendezVousId?: string;
+  } | null>(null);
+  const [erreurCapture, setErreurCapture] = useState<string | null>(null);
+  const compteRendu = async (rendezVousId: string) => {
+    setErreurCapture(null);
+    try {
+      // Opening before the notes are read could write over them.
+      setPanneau({ capture: await lireCompteRendu(rendezVousId), rendezVousId });
+    } catch (e) {
+      setErreurCapture((e as Error).message);
+    }
+  };
+  // While a window is open, even hidden, the shortcuts act on nothing behind it.
+  const courante = j?.mode === 'bloc' && !sequence && !panneau ? j.courant?.tache?.id : undefined;
   const { fait, reporter } = actions;
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
@@ -68,12 +85,34 @@ export function Secretaire() {
           />
           {/* The open list takes the place of « Maintenant », except around a meeting. */}
           {(!liste || j.mode === 'rdv' || j.mode === 'fin') && (
-            <Maintenant j={j} maintenant={maintenant} actions={actions} />
+            <Maintenant
+              j={j}
+              maintenant={maintenant}
+              actions={actions}
+              compteRendu={(id) => void compteRendu(id)}
+            />
           )}
         </div>
         <Colonne j={j} actions={actions} />
       </div>
-      <Captures inactif={sequence !== null} ouvrir={() => {}} tour={0} />
+      {erreurCapture && <Chargement erreur={erreurCapture} />}
+      <Captures
+        inactif={sequence !== null || panneau !== null}
+        ouvrir={(capture) => setPanneau({ capture })}
+        tour={tour}
+      />
+      {panneau && (
+        <Panneau
+          key={panneau.capture?.id ?? panneau.rendezVousId}
+          capture={panneau.capture}
+          nouveau={{ type: 'compte_rendu', rendezVousId: panneau.rendezVousId }}
+          fermer={() => {
+            setPanneau(null);
+            setTour((t) => t + 1);
+            relire();
+          }}
+        />
+      )}
       {sequence && (
         <Sequence
           {...sequence}

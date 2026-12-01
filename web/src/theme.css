@@ -809,3 +809,44 @@ main.plein {
   max-height: 60vh;
   overflow: auto;
 }
+.cap-notes,
+.cap-formulaire,
+.cap-apercu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cap-colonnes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+.cap-formulaire fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--brume);
+  border-radius: 12px;
+}
+.cap-engagement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cap-engagement select,
+.cap-engagement input[type='date'] {
+  width: auto;
+}
+.cap-engagement input:not([type]) {
+  flex: 1;
+  min-width: 200px;
+  width: auto;
+}
+.cap-case {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
