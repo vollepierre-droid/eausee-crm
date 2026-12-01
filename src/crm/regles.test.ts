@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estClient, prochaineAction, refroidissement } from './regles.js';
+import { prochaineAction, refroidissement } from './regles.js';
 
 const le = (s: string) => new Date(s);
 const froid = (
@@ -39,11 +39,7 @@ describe('refroidissement', () => {
   });
 });
 
-describe('client et prochaine action', () => {
-  it('client dès une affaire gagnée', () => {
-    expect(estClient([{ clos: 'perdu' }, { clos: null }])).toBe(false);
-    expect(estClient([{ clos: 'perdu' }, { clos: 'gagne' }])).toBe(true);
-  });
+describe('prochaine action', () => {
   const taches = [
     { titre: 'Faite', echeance: le('2026-11-01T09:00:00Z'), faitAt: le('2026-11-01T10:00:00Z') },
     { titre: 'Plus tard', echeance: le('2026-12-20T09:00:00Z'), faitAt: null },

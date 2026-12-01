@@ -68,7 +68,7 @@ describe('bandeau des relances', () => {
   it('lance les actions visibles, ou une seule ligne', async () => {
     const { ouvrir } = monter();
     await ouvrirListe();
-    clic('Lancer');
+    clic('Enchaîner les relances');
     expect(ouvrir).toHaveBeenLastCalledWith(actions.slice(0, 5).map((a) => a.cle));
     clic('Traiter Organisation 3');
     expect(ouvrir).toHaveBeenLastCalledWith(['entreprise:3']);
@@ -84,7 +84,10 @@ describe('bandeau des relances', () => {
     monter({ mode: 'fond' });
     await screen.findByText('Disponible à partir de 09:30');
     clic(/À faire maintenant/);
-    expect(screen.getByRole('button', { name: 'Lancer' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Enchaîner les relances' })).toHaveProperty(
+      'disabled',
+      true,
+    );
     expect(lignes().every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
@@ -96,7 +99,7 @@ describe('bandeau des relances', () => {
     });
     await ouvrirListe();
     api.routes['GET /api/relances'] = () => ({ statut: 500, corps: { error: 'Erreur interne.' } });
-    clic('Ventiler');
+    clic('Ventiler le surplus');
     await screen.findByText('Panne');
     expect(lignes()).toHaveLength(5);
   });
@@ -128,7 +131,7 @@ describe('ventilation', () => {
       },
     });
     await ouvrirListe();
-    clic('Ventiler');
+    clic('Ventiler le surplus');
     await screen.findByText(/mercredi 2 décembre/);
     expect(screen.getByText(/Organisation 1, Organisation 2/)).toBeTruthy();
     expect(screen.getByText(/Sans tâche à déplacer : Organisation 5/)).toBeTruthy();
@@ -149,7 +152,7 @@ describe('ventilation', () => {
   it('ferme l’aperçu sans écrire', async () => {
     const { api } = monter({ routes: { 'POST /api/relances/ventiler': apercu } });
     await ouvrirListe();
-    clic('Ventiler');
+    clic('Ventiler le surplus');
     await screen.findByRole('button', { name: 'Confirmer' });
     clic('Ne pas ventiler');
     expect(screen.queryByRole('button', { name: 'Confirmer' })).toBeNull();
@@ -159,7 +162,7 @@ describe('ventilation', () => {
   it('annonce la simulation', async () => {
     monter({ routes: { 'POST /api/relances/ventiler': { ...apercu, simulation: true } } });
     await ouvrirListe();
-    clic('Ventiler');
+    clic('Ventiler le surplus');
     await screen.findByRole('button', { name: 'Confirmer' });
     clic('Confirmer');
     await screen.findByText('Simulation : rien n’a été écrit dans HubSpot.');

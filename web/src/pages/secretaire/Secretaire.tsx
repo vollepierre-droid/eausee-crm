@@ -3,17 +3,19 @@ import type { CaptureVue } from '../../../../src/crm/captures.js';
 import type { Journee } from '../../../../src/crm/journee.js';
 import type { ActionPreparee } from '../../../../src/crm/relances.js';
 import { useDonnees } from '../../api.js';
-import { Captures } from '../captures/Captures.js';
+import { useCaptures } from '../captures/Captures.js';
+import { Saisie } from '../captures/Saisie.js';
 import { Panneau } from '../captures/Panneau.js';
 import { lireCompteRendu } from '../captures/useCompteRendu.js';
 import { Chargement } from '../commun.js';
-import { Colonne } from './Colonne.js';
 import { useActions } from './ecriture.js';
 import { EnTete } from './EnTete.js';
-import { Frise } from './Frise.js';
+import { Attention } from './Attention.js';
 import { Maintenant } from './Maintenant.js';
 import { Bandeau } from './relances/Bandeau.js';
 import { Sequence } from './relances/Sequence.js';
+import { Suite } from './Suite.js';
+import { Ventes } from './Ventes.js';
 
 export function Secretaire() {
   const { donnees: j, erreur, relire } = useDonnees<Journee>('/api/journee');
@@ -34,6 +36,7 @@ export function Secretaire() {
     reportsJours: number[];
   } | null>(null);
   const [tour, setTour] = useState(0);
+  const captures = useCaptures(tour);
   const [panneau, setPanneau] = useState<{
     capture: CaptureVue | null;
     rendezVousId?: string;
@@ -71,9 +74,8 @@ export function Secretaire() {
     <div className="secretaire">
       {erreur && <Chargement erreur={erreur} />}
       <EnTete j={j} maintenant={maintenant} />
-      <div className="sec-zones">
-        <Frise j={j} maintenant={maintenant} />
-        <div className="sec-milieu">
+      <div className="sec-deux">
+        <div className="sec-gauche">
           <Bandeau
             mode={j.mode}
             finPlage={j.courant?.fin ?? null}
@@ -93,14 +95,26 @@ export function Secretaire() {
             />
           )}
         </div>
-        <Colonne j={j} actions={actions} />
+        <div className="sec-droite">
+          <Suite j={j} maintenant={maintenant} actions={actions} />
+          <Ventes lecture={j.maintenant} />
+          <Attention
+            j={j}
+            captures={captures.donnees ?? []}
+            ouvrirCapture={(capture) => setPanneau({ capture })}
+            compteRendu={(id) => void compteRendu(id)}
+          />
+          <section className="carte" aria-label="Capturer">
+            <Saisie inactif={sequence !== null || panneau !== null} apres={captures.relire} />
+            {captures.erreur && (
+              <p className="bandeau erreur" role="alert">
+                {captures.erreur}
+              </p>
+            )}
+          </section>
+        </div>
       </div>
       {erreurCapture && <Chargement erreur={erreurCapture} />}
-      <Captures
-        inactif={sequence !== null || panneau !== null}
-        ouvrir={(capture) => setPanneau({ capture })}
-        tour={tour}
-      />
       {panneau && (
         <Panneau
           key={panneau.capture?.id ?? panneau.rendezVousId}

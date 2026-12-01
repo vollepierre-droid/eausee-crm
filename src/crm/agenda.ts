@@ -4,6 +4,7 @@ import * as s from '../db/schema.js';
 import { instantParis, plusJours } from '../planification/temps.js';
 import { rendezVousEntre } from './journee.js';
 import { jourParis } from './regles.js';
+import { liensRendezVous } from './rendezvous.js';
 import { chargerTaches, vueTache, type TacheVue } from './taches.js';
 
 export type Semaine = {
@@ -14,6 +15,8 @@ export type Semaine = {
     fin: string;
     journeeEntiere: boolean;
     lieu: string | null;
+    // Linked to a company, a contact or an opportunity: it opens.
+    lie: boolean;
   }[];
   taches: TacheVue[];
   enRetard: TacheVue[];
@@ -27,6 +30,7 @@ export async function semaine(
   const base = await chargerTaches(db);
   const aujourdhui = jourParis(e.maintenant);
   const rdv = await rendezVousEntre(db, instantParis(e.du, 0), instantParis(plusJours(e.au, 1), 0));
+  const { lies } = await liensRendezVous(db);
   const datees = base.taches
     .filter((t) => t.echeance)
     .sort((a, b) => a.echeance!.getTime() - b.echeance!.getTime());
@@ -46,6 +50,7 @@ export async function semaine(
       fin: r.fin.toISOString(),
       journeeEntiere: r.journeeEntiere,
       lieu: r.lieu,
+      lie: lies.has(r.id),
     })),
     taches: dansLaPeriode.map((t) => vueTache(base, t, e.maintenant)),
     enRetard: enRetard.map((t) => vueTache(base, t, e.maintenant)),

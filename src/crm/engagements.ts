@@ -17,7 +17,13 @@ export type EngagementVue = {
 
 export async function engagementsDe(
   db: Db,
-  e: { entrepriseId: string; contacts: Set<string> },
+  e: {
+    entrepriseId?: string;
+    entreprises?: Set<string>;
+    contacts?: Set<string>;
+    rendezVous?: Set<string>;
+    taches?: Set<string>;
+  },
   maintenant: Date,
 ): Promise<EngagementVue[]> {
   const [tous, taches] = await Promise.all([
@@ -29,7 +35,11 @@ export async function engagementsDe(
   return tous
     .filter(
       (x) =>
-        x.entrepriseId === e.entrepriseId || (x.contactId !== null && e.contacts.has(x.contactId)),
+        (e.entrepriseId !== undefined && x.entrepriseId === e.entrepriseId) ||
+        e.entreprises?.has(x.entrepriseId ?? '') ||
+        e.contacts?.has(x.contactId ?? '') ||
+        e.rendezVous?.has(x.rendezVousId ?? '') ||
+        e.taches?.has(x.tacheId ?? ''),
     )
     .map((x) => {
       const fait = x.faitAt !== null || faites.get(x.tacheId ?? '') === true;

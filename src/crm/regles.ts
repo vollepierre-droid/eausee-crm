@@ -4,9 +4,6 @@ const JOUR = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' });
 export const jourParis = (d: Date) => JOUR.format(d);
 const rang = (d: Date) => Date.parse(`${jourParis(d)}T00:00:00Z`) / 86_400_000;
 
-export const estClient = (affaires: { clos: 'gagne' | 'perdu' | null }[]) =>
-  affaires.some((a) => a.clos === 'gagne');
-
 export function refroidissement(e: {
   rythmeJours: number | null;
   derniereActivite: Date | null;

@@ -47,7 +47,7 @@ async function monter() {
     reel = true,
     baseLegale: string | null = 'Base de test',
     proprietaire: string | null = null,
-  ) => executer({ db, client, reel, baseLegale, proprietaire }, op);
+  ) => executer({ db, client, reel, baseLegale, proprietaire, pipelineId: 'ventes' }, op);
   faux
     .objets('tasks')
     .push({ id: '30', properties: { hs_task_subject: 'Rappeler', hs_task_status: 'NOT_STARTED' } });
@@ -388,5 +388,182 @@ describe('tâche d’une affaire', () => {
     expect(m.faux.appels.some((a) => a.method === 'PUT' && a.path.includes('/deals/20'))).toBe(
       true,
     );
+  });
+});
+
+describe('créer une entreprise', () => {
+  const creer: Operation = {
+    op: 'entreprise.creer',
+    nom: '  Atelier Démo ',
+    site: 'https://www.example.org/accueil',
+  };
+
+  it('verrou fermé : ni appel ni ligne', async () => {
+    const m = await monter();
+    expect(await m.faire(creer, false)).toEqual({ simulation: true });
+    expect(m.faux.appels).toHaveLength(0);
+    expect(await m.db.select().from(s.entreprises)).toHaveLength(1);
+  });
+
+  it('envoie le nom et le domaine, puis garde la fiche', async () => {
+    const m = await monter();
+    const r = await m.faire(creer);
+    expect(m.faux.appels).toMatchObject([
+      {
+        method: 'POST',
+        path: '/crm/v3/objects/companies',
+        body: { properties: { name: 'Atelier Démo', domain: 'example.org' } },
+      },
+    ]);
+    const [cree] = await m.db
+      .select()
+      .from(s.entreprises)
+      .where(eq(s.entreprises.id, (r as { id: string }).id));
+    expect(cree).toMatchObject({ nom: 'Atelier Démo', domaine: 'example.org', source: 'hubspot' });
+  });
+
+  it('omet un site sans domaine propre', async () => {
+    const m = await monter();
+    await m.faire({ op: 'entreprise.creer', nom: 'Sans site', site: '' });
+    expect(m.faux.appels[0]!.body).toEqual({ properties: { name: 'Sans site' } });
+  });
+
+  it('refuse un nom vide, et ne garde rien si HubSpot refuse', async () => {
+    const m = await monter();
+    await expect(m.faire({ op: 'entreprise.creer', nom: '  ' })).rejects.toThrow('nom');
+    m.faux.echouer('/crm/v3/objects/companies', 400);
+    await expect(m.faire(creer)).rejects.toThrow();
+    expect(await m.db.select().from(s.entreprises)).toHaveLength(1);
+  });
+});
+
+describe('créer une opportunité', () => {
+  const creer = (m: M, e: Partial<Extract<Operation, { op: 'affaire.creer' }>> = {}) =>
+    ({
+      op: 'affaire.creer',
+      titre: 'Bassin',
+      entrepriseId: m.entreprise,
+      contactId: m.contact,
+      etape: 'rdv',
+      montant: 1200,
+      echeance: '2026-12-31',
+      ...e,
+    }) satisfies Operation;
+
+  it('verrou fermé : ni appel ni ligne', async () => {
+    const m = await monter();
+    expect(await m.faire(creer(m), false)).toEqual({ simulation: true });
+    expect(m.faux.appels).toHaveLength(0);
+    expect(await m.db.select().from(s.opportunites)).toHaveLength(1);
+  });
+
+  it('envoie les propriétés, associe et relie en local', async () => {
+    const m = await monter();
+    const r = (await m.faire(creer(m), true, null, '77')) as { id: string };
+    expect(m.faux.appels[0]).toMatchObject({
+      method: 'POST',
+      path: '/crm/v3/objects/deals',
+    });
+    expect(m.faux.appels[0]!.body).toEqual({
+      properties: {
+        dealname: 'Bassin',
+        dealstage: 'rdv',
+        pipeline: 'ventes',
+        amount: '1200',
+        closedate: '2026-12-31',
+        hubspot_owner_id: '77',
+      },
+    });
+    const chemins = m.faux.appels.slice(1).map((a) => `${a.method} ${a.path}`);
+    expect(chemins).toEqual([
+      expect.stringMatching(
+        /^PUT \/crm\/v4\/objects\/deals\/\d+\/associations\/default\/companies\/1$/,
+      ),
+      expect.stringMatching(
+        /^PUT \/crm\/v4\/objects\/deals\/\d+\/associations\/default\/contacts\/10$/,
+      ),
+    ]);
+    const [cree] = await m.db.select().from(s.opportunites).where(eq(s.opportunites.id, r.id));
+    expect(cree).toMatchObject({
+      titre: 'Bassin',
+      etape: 'rdv',
+      montant: 1200,
+      echeance: '2026-12-31',
+      clos: null,
+      entrepriseId: m.entreprise,
+      contactId: m.contact,
+    });
+    expect(await m.db.select().from(s.affaireEntreprises)).toMatchObject([
+      { opportuniteId: r.id, entrepriseId: m.entreprise, principal: true },
+    ]);
+    expect(await m.db.select().from(s.affaireContacts)).toMatchObject([
+      { opportuniteId: r.id, contactId: m.contact, principal: true },
+    ]);
+  });
+
+  it('omet ce qui n’est pas saisi', async () => {
+    const m = await monter();
+    await m.faire(creer(m, { contactId: undefined, montant: undefined, echeance: undefined }));
+    expect(m.faux.appels[0]!.body).toEqual({
+      properties: { dealname: 'Bassin', dealstage: 'rdv', pipeline: 'ventes' },
+    });
+    expect(await m.db.select().from(s.affaireContacts)).toHaveLength(0);
+  });
+
+  it.each([
+    [{ titre: ' ' }, 'titre'],
+    [{ etape: 'absente' }, 'Étape inconnue.'],
+    [{ etape: 'gagnee' }, 'Étape inconnue.'],
+    [{ montant: -1 }, 'montant'],
+    [{ entrepriseId: '00000000-0000-0000-0000-000000000000' }, 'Fiche inconnue.'],
+  ])('refuse %o sans rien appeler', async (e, message) => {
+    const m = await monter();
+    await expect(m.faire(creer(m, e))).rejects.toThrow(message);
+    expect(m.faux.appels).toHaveLength(0);
+  });
+
+  it('garde l’opportunité quand un rattachement est refusé', async () => {
+    const m = await monter();
+    m.faux.echouerQuand((c) => c.includes('/default/contacts/'), 400);
+    await expect(m.faire(creer(m))).rejects.toThrow(
+      'Opportunité créée mais non rattachée au contact.',
+    );
+    const [, cree] = await m.db.select().from(s.opportunites).orderBy(s.opportunites.createdAt);
+    expect(cree).toMatchObject({ titre: 'Bassin', entrepriseId: m.entreprise, contactId: null });
+    expect(await m.db.select().from(s.affaireEntreprises)).toHaveLength(1);
+    expect(await m.db.select().from(s.affaireContacts)).toHaveLength(0);
+  });
+});
+
+describe('opportunité dont l’entreprise est refusée', () => {
+  it('nomme le lien manquant et garde l’opportunité sans entreprise', async () => {
+    const m = await monter();
+    m.faux.echouerQuand((c) => c.includes('/default/companies/'), 400);
+    await expect(
+      m.faire({
+        op: 'affaire.creer',
+        titre: 'Bassin',
+        entrepriseId: m.entreprise,
+        contactId: m.contact,
+        etape: 'rdv',
+      }),
+    ).rejects.toThrow('Opportunité créée mais non rattachée à l’entreprise.');
+    const [, cree] = await m.db.select().from(s.opportunites).orderBy(s.opportunites.createdAt);
+    expect(cree).toMatchObject({ titre: 'Bassin', entrepriseId: null });
+    expect(await m.db.select().from(s.affaireEntreprises)).toHaveLength(0);
+  });
+});
+
+describe('tâche d’une opportunité', () => {
+  it('est associée à l’affaire', async () => {
+    const m = await monter();
+    await m.faire({
+      op: 'tache.creer',
+      titre: 'Chiffrer',
+      type: 'tache',
+      echeance: '2026-12-04T09:00:00Z',
+      opportuniteId: m.affaire,
+    });
+    expect(m.faux.appels.at(-1)!.path).toMatch(/associations\/default\/deals\/20$/);
   });
 });

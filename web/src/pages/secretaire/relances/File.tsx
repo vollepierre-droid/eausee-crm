@@ -8,7 +8,7 @@ export const ORIGINES: Record<Source, string> = {
   retard: 'En retard',
   jour: 'Relance du jour',
   froide: 'Relation qui refroidit',
-  affaire: 'Affaire sans activité',
+  affaire: 'Opportunité sans activité',
 };
 
 export function File({

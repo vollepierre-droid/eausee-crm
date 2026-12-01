@@ -1,9 +1,6 @@
 export const SECTIONS = [
   ['secretaire', 'Secrétaire de direction'],
-  ['clients', 'Clients'],
-  ['organisations', 'Organisations'],
-  ['pipeline', 'Pipeline'],
-  ['agenda', 'Agenda'],
+  ['crm', 'CRM'],
 ] as const;
 export type Section = (typeof SECTIONS)[number][0];
 

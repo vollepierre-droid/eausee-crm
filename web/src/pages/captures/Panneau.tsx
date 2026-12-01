@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CaptureVue } from '../../../../src/crm/captures.js';
-import type { LigneOrganisation } from '../../../../src/crm/lectures.js';
+import type { LigneEntreprise } from '../../../../src/crm/fiches.js';
 import type { EtatExecutant } from '../../../../src/crm/propositions.js';
 import type { Validation } from '../../../../src/crm/valider.js';
 import { annonceEcriture, api, useDonnees } from '../../api.js';
@@ -30,7 +30,7 @@ export function Panneau({
 }) {
   const c = useCapture(initiale, nouveau);
   const { capture, adopter } = c;
-  const organisations = useDonnees<LigneOrganisation[]>('/api/organisations');
+  const organisations = useDonnees<LigneEntreprise[]>('/api/entreprises');
   const executant = useDonnees<EtatExecutant>('/api/executant');
   const [entrepriseId, setEntrepriseId] = useState(
     initiale?.organisation?.id ?? nouveau.entrepriseId ?? '',

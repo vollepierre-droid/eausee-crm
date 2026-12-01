@@ -155,6 +155,44 @@ describe('journée', () => {
     });
   });
 
+  it('liste les opportunités ouvertes sans activité prévue', async () => {
+    const m = await monter();
+    const [seule] = await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Seule', etape: 'rdv', entrepriseId: m.e.id })
+      .returning();
+    const [suivie] = await m.db
+      .insert(s.opportunites)
+      .values({ titre: 'Suivie', etape: 'rdv' })
+      .returning();
+    await m.db.insert(s.taches).values({ titre: 'Chiffrer', opportuniteId: suivie!.id });
+    await m.db.insert(s.opportunites).values([
+      { titre: 'Gagnée', etape: 'ok', clos: 'gagne' },
+      { titre: 'Dehors', etape: 'rdv', horsPipeline: true },
+    ]);
+    const j = await m.lire('09:00');
+    expect(j.sansActivite).toEqual([
+      { id: seule!.id, titre: 'Seule', organisation: 'Cave Fictive' },
+    ]);
+  });
+
+  it('liste les rendez-vous terminés, liés, sans compte rendu', async () => {
+    const m = await monter();
+    const lie = async (eventId: string, titre: string, debut: Date, fin: Date, o = {}) => {
+      const r = await m.rdv(eventId, titre, debut, fin, o);
+      await m.db.insert(s.rdvEntreprises).values({ rendezVousId: r.id, entrepriseId: m.e.id });
+      return r;
+    };
+    await lie('c1', 'Terminé', a('12:00'), a('12:30'));
+    await lie('c2', 'Déjà rendu', a('12:00'), a('12:30'), { compteRendu: 'Fait' });
+    await lie('c3', 'Pas fini', a('13:30'), a('14:30'));
+    await lie('c4', 'Annulé aussi', a('12:00'), a('12:30'), { statut: 'annule' });
+    await m.rdv('c5', 'Sans fiche', a('12:00'), a('12:30'));
+    const j = await m.lire('13:00');
+    // « Point technique » of the set-up, linked to a contact, ended at 11:30.
+    expect(j.aCompteRendu.map((r) => r.titre)).toEqual(['Point technique', 'Terminé']);
+  });
+
   it('calcule le plan même quand Google est en erreur', async () => {
     const m = await monter();
     await m.db.insert(s.etatsSources).values({ source: 'google', erreur: 'Reconnectez Google' });

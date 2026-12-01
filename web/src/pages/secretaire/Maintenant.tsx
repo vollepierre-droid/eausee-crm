@@ -2,7 +2,8 @@ import type { Journee } from '../../../../src/crm/journee.js';
 import type { Mode } from '../../../../src/planification/mode.js';
 import { PriseDeNotes } from '../captures/PriseDeNotes.js';
 import type { Actions } from './ecriture.js';
-import { duree, heure, jourLong } from './temps.js';
+import { adresse } from '../../route.js';
+import { duree, jourLong } from './temps.js';
 
 const TITRES: Partial<Record<Mode, string>> = {
   avant: 'Votre journée est prête.',
@@ -74,10 +75,7 @@ export function Maintenant({
               Compte rendu
             </button>
           )}
-          <a
-            className="bouton"
-            href={c?.organisation ? `#/organisations/${c.organisation.id}` : '#/organisations'}
-          >
+          <a className="bouton" href={adresse('entreprises', c?.organisation?.id)}>
             Ouvrir la fiche
           </a>
         </p>
@@ -115,16 +113,6 @@ export function Maintenant({
           {actions.message.texte}
         </p>
       )}
-      <div className="sec-ensuite">
-        {j.suivants.length > 0 && <div className="surtitre">Ensuite</div>}
-        <ul className="liste">
-          {j.suivants.map((s, i) => (
-            <li key={`${s.genre}-${s.id ?? i}`}>
-              <span className="date">{heure(s.debut)}</span> {s.titre}
-            </li>
-          ))}
-        </ul>
-      </div>
     </section>
   );
 }

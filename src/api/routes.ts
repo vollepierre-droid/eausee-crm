@@ -7,12 +7,7 @@ import { aUnJeton } from '../connecteurs/google/jetons.js';
 import { HubspotError, type HubspotClient } from '../connecteurs/hubspot/client.js';
 import type { Planificateur } from '../connecteurs/hubspot/planificateur.js';
 import { ErreurDemande, executer, type Operation } from '../connecteurs/hubspot/write.js';
-import {
-  domainesConnus,
-  ficheOrganisation,
-  listeOrganisations,
-  pipeline,
-} from '../crm/lectures.js';
+import { domainesConnus } from '../crm/lectures.js';
 import { semaine } from '../crm/agenda.js';
 import { journee } from '../crm/journee.js';
 import { ERREUR_BLOCS } from '../crm/publication.js';
@@ -21,6 +16,7 @@ import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
 import type { ReglageRelances } from '../relances/reglage.js';
 import { registerRelances } from './relances.js';
+import { registerCrm } from './crm.js';
 import { registerCaptures } from './captures.js';
 import { registerExecutant } from './executant.js';
 import { identifiant } from './identifiant.js';
@@ -73,14 +69,21 @@ const nouvelleTache = z.strictObject({
   echeance,
   entrepriseId: uuid.optional(),
   contactId: uuid.optional(),
+  opportuniteId: uuid.optional(),
+});
+const nouvelleEntreprise = z.strictObject({
+  nom: z.string().max(500),
+  site: z.string().max(500).optional(),
+});
+const nouvelleAffaire = z.strictObject({
+  titre: z.string().max(500),
+  entrepriseId: uuid,
+  contactId: uuid.optional(),
+  etape: z.string().max(200),
+  montant: z.number().int().min(0).max(2_000_000_000).optional(),
+  echeance: z.iso.date().optional(),
 });
 const periode = z.object({ du: z.iso.date(), au: z.iso.date() });
-const filtres = z.object({
-  domaine: z.string().optional(),
-  refroidit: z.literal('1').optional(),
-  client: z.literal('1').optional(),
-  q: z.string().optional(),
-});
 
 const NOMS = { hubspot: 'HubSpot', google: 'Google Agenda' } as const;
 
@@ -122,6 +125,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       reel: reelles,
       baseLegale: config.hubspot.baseLegale,
       proprietaire: config.hubspot.proprietaire,
+      pipelineId: config.hubspot.pipelineId,
     };
   };
   const ecrire = async (operation: Operation) => executer(await contexte(), operation);
@@ -147,21 +151,8 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   registerRelances(app, deps, contexte);
   registerCaptures(app, deps, contexte);
   registerExecutant(app, deps);
+  registerCrm(app, deps);
 
-  app.get('/api/organisations', async (request) => {
-    const f = filtres.parse(request.query);
-    return listeOrganisations(
-      db,
-      { domaine: f.domaine, q: f.q, refroidit: f.refroidit === '1', client: f.client === '1' },
-      deps.now(),
-    );
-  });
-  app.get('/api/organisations/:id', async (request) => {
-    const r = await ficheOrganisation(db, identifiant(request.params), deps.now());
-    if (!r) throw new ErreurDemande('Fiche inconnue.', 404);
-    return r;
-  });
-  app.get('/api/pipeline', async () => pipeline(db, deps.now()));
   app.get('/api/etat', etat);
   app.get('/api/journee', async () =>
     journee(db, { maintenant: deps.now(), reglage: deps.reglage }),
@@ -179,6 +170,12 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       id: identifiant(request.params),
       champs: champsFiche.parse(request.body),
     }),
+  );
+  app.post('/api/entreprises', async (request) =>
+    ecrire({ op: 'entreprise.creer', ...nouvelleEntreprise.parse(request.body) }),
+  );
+  app.post('/api/opportunites', async (request) =>
+    ecrire({ op: 'affaire.creer', ...nouvelleAffaire.parse(request.body) }),
   );
   app.post('/api/contacts', async (request) =>
     ecrire({ op: 'contact.creer', ...nouveau.parse(request.body) }),

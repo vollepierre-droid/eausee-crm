@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { fauxHubspot } from '../../../test/faux-hubspot.js';
 import { createTestDb } from '../../../test/postgres.js';
 import * as s from '../../db/schema.js';
-import { listeOrganisations, pipeline } from '../../crm/lectures.js';
+import { listeOpportunites } from '../../crm/fiches.js';
+import { listeOrganisations } from '../../crm/lectures.js';
 import { createHubspotClient } from './client.js';
 import { syncHubspot } from './sync.js';
 
@@ -267,6 +268,9 @@ describe('synchronisation HubSpot', () => {
     expect(apres.filter((o) => o.dernierEchange)).toHaveLength(1);
   });
 
+  const dansLePipeline = async (m: Awaited<ReturnType<typeof monter>>) =>
+    (await listeOpportunites(m.db, undefined, new Date())).filter((o) => !o.horsPipeline);
+
   it.each(['autre pipeline', 'archivée'])(
     'retire du pipeline une affaire %s, sans la supprimer, et la remet à son retour',
     async (cas) => {
@@ -277,11 +281,11 @@ describe('synchronisation HubSpot', () => {
       else m.faux.objets('deals')[0]!.properties = { ...original.properties, pipeline: 'autre' };
       await m.passer();
       expect(await m.db.select().from(s.opportunites)).toMatchObject([{ horsPipeline: true }]);
-      expect((await pipeline(m.db, new Date())).affaires).toEqual([]);
+      expect((await dansLePipeline(m)).map((o) => o.titre)).toEqual([]);
       if (cas === 'archivée') m.faux.objets('deals').unshift(original);
       else m.faux.objets('deals')[0]!.properties = original.properties;
       await m.passer();
-      expect((await pipeline(m.db, new Date())).affaires).toHaveLength(1);
+      expect(await dansLePipeline(m)).toHaveLength(1);
     },
   );
 

@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { annonceEcriture, useDonnees } from '../api.js';
 import { App } from '../App.js';
@@ -13,26 +21,67 @@ afterEach(() => {
 // Another section than the default one: its own loading errors would be extra alerts.
 const avec = (etat: unknown = etatSain) => {
   location.hash = '#/organisations';
-  return simulerApi({ 'GET /api/etat': etat, 'GET /api/organisations': [] });
+  return simulerApi({
+    'GET /api/etat': etat,
+    'GET /api/entreprises': [],
+    'GET /api/contacts': [],
+    'GET /api/opportunites': [],
+    'GET /api/activites': { enRetard: [], duJour: [], aVenir: [] },
+  });
 };
 
 describe('coquille', () => {
-  it('affiche les cinq sections dans l’ordre, la courante marquée', async () => {
+  it('affiche les deux sections, la courante marquée', async () => {
     avec();
     location.hash = '';
     render(<App />);
     const liens = screen.getByRole('navigation', { name: 'Sections' }).querySelectorAll('a');
-    expect([...liens].map((a) => a.textContent)).toEqual([
-      'Secrétaire de direction',
-      'Clients',
-      'Organisations',
-      'Pipeline',
-      'Agenda',
-    ]);
+    expect([...liens].map((a) => a.textContent)).toEqual(['Secrétaire de direction', 'CRM']);
     expect(
       screen.getByRole('link', { name: 'Secrétaire de direction' }).getAttribute('aria-current'),
     ).toBe('page');
+    expect(screen.queryByRole('navigation', { name: 'Rubriques du CRM' })).toBeNull();
   });
+
+  it('montre les rubriques du CRM, la courante marquée', async () => {
+    avec();
+    render(<App />);
+    expect(screen.getByRole('link', { name: 'CRM' }).getAttribute('aria-current')).toBe('page');
+    const rubriques = screen.getByRole('navigation', { name: 'Rubriques du CRM' });
+    expect([...rubriques.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
+      'Vue d’ensemble',
+      'Cycle de vente',
+      'Fiches',
+      'Agenda',
+    ]);
+    expect(
+      within(rubriques).getByRole('link', { name: 'Fiches' }).getAttribute('aria-current'),
+    ).toBe('page');
+  });
+
+  it.each(['#/secretaire', '#/crm'])(
+    'garde l’état des sources et des écritures sur %s',
+    async (hash) => {
+      avec({
+        ...etatSain,
+        sources: [
+          {
+            source: 'hubspot',
+            connecte: true,
+            etat: 'erreur',
+            dernierSucces: null,
+            message: 'HubSpot a répondu 500',
+          },
+        ],
+      });
+      location.hash = hash;
+      render(<App />);
+      expect(await screen.findByRole('checkbox', { name: /Écritures réelles/ })).toBeTruthy();
+      expect(
+        screen.getAllByRole('alert').some((a) => a.textContent!.includes('HubSpot en erreur')),
+      ).toBe(true);
+    },
+  );
 
   it('propose de connecter Google et nomme chaque source', async () => {
     avec({

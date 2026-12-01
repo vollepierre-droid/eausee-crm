@@ -41,7 +41,7 @@ function monter(
   const etat = { c };
   const api = simulerApi({
     'GET /api/captures': () => ({ corps: etat.c ? [etat.c] : [] }),
-    'GET /api/organisations': [fiche, { id: 'f', nom: 'Cave Fictive' }],
+    'GET /api/entreprises': [fiche, { id: 'f', nom: 'Cave Fictive' }],
     'GET /api/executant': { vu: '2026-12-01T09:00:00Z', disponible: true },
     'PATCH /api/captures/c1': () => ({ corps: etat.c }),
     'POST /api/captures': () => ({
@@ -367,17 +367,27 @@ describe('Secrétaire', () => {
     faites: [],
     aVenir: [],
     refroidissent: [],
+    sansActivite: [],
+    aCompteRendu: [],
   });
+  const ACCUEIL = {
+    indicateurs: { ouvertes: 0, montant: 0, pondere: 0, rdvSept: 0, prochainRdv: null, retards: 0 },
+    frise: [],
+    issues: { gagnees: 0, perdues: 0 },
+    priorites: [],
+    prochains: [],
+  };
 
   it('ouvre le compte rendu en fin de rendez-vous et le garde quand le mode change', async () => {
     const api = simulerApi({
       'GET /api/journee': journee('fin'),
+      'GET /api/crm/accueil': ACCUEIL,
       'GET /api/captures': [],
       'GET /api/rendez-vous/r1/compte-rendu': capture({
         type: 'compte_rendu',
         texte: 'Mes notes',
       }),
-      'GET /api/organisations': [],
+      'GET /api/entreprises': [],
       'GET /api/executant': { vu: null, disponible: false },
     });
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
@@ -392,6 +402,7 @@ describe('Secrétaire', () => {
   it('propose la prise de notes pendant le rendez-vous', async () => {
     simulerApi({
       'GET /api/journee': journee('rdv'),
+      'GET /api/crm/accueil': ACCUEIL,
       'GET /api/captures': [],
       'GET /api/rendez-vous/r1/compte-rendu': () => ({ corps: null }),
     });

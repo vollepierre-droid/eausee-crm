@@ -318,6 +318,8 @@ describe('séquence dans la Secrétaire', () => {
     faites: [],
     aVenir: [],
     refroidissent: [],
+    sansActivite: [],
+    aCompteRendu: [],
   });
 
   it('se masque en rendez-vous sans perdre le texte, et neutralise les raccourcis', async () => {
@@ -333,6 +335,21 @@ describe('séquence dans la Secrétaire', () => {
     });
     const api = simulerApi({
       'GET /api/journee': bloc,
+      'GET /api/crm/accueil': {
+        indicateurs: {
+          ouvertes: 0,
+          montant: 0,
+          pondere: 0,
+          rdvSept: 0,
+          prochainRdv: null,
+          retards: 0,
+        },
+        frise: [],
+        issues: { gagnees: 0, perdues: 0 },
+        priorites: [],
+        prochains: [],
+      },
+      'GET /api/captures': [],
       'GET /api/relances': file([action(1)]),
       [url('entreprise:1')]: contexte,
     });
@@ -340,7 +357,7 @@ describe('séquence dans la Secrétaire', () => {
     render(<Secretaire />);
     // The button exists, disabled, before the queue is read.
     await screen.findByText('1 action(s) possible(s)');
-    clic('Lancer');
+    clic('Enchaîner les relances');
     await titre('Organisation 1');
     saisir('Objet', 'Gardé');
     const touches = () => {

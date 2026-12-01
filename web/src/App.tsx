@@ -1,26 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useDonnees } from './api.js';
-import { Agenda } from './pages/agenda/Agenda.js';
-import { Clients } from './pages/Clients.js';
-import { Fiche } from './pages/Fiche.js';
-import { Organisations } from './pages/Organisations.js';
-import { Pipeline } from './pages/Pipeline.js';
 import { Secretaire } from './pages/secretaire/Secretaire.js';
-import { Barre, SECTIONS, type Section } from './shell/Barre.js';
+import { lireRoute } from './route.js';
+import { Barre } from './shell/Barre.js';
+import { Crm } from './shell/Crm.js';
 import { Etat, type EtatApp } from './shell/Etat.js';
 
-const DEFAUT: Section = 'secretaire';
-
-function lireRoute(): { section: Section; id: string | null } {
-  const [, section, id] = location.hash.split('/');
-  const connue = SECTIONS.find(([s]) => s === section)?.[0];
-  return { section: connue ?? DEFAUT, id: id || null };
-}
-
 function useRoute() {
-  const [route, setRoute] = useState(lireRoute);
+  const [route, setRoute] = useState(() => lireRoute(location.hash));
   useEffect(() => {
-    const lire = () => setRoute(lireRoute());
+    const lire = () => setRoute(lireRoute(location.hash));
     window.addEventListener('hashchange', lire);
     return () => window.removeEventListener('hashchange', lire);
   }, []);
@@ -28,7 +17,7 @@ function useRoute() {
 }
 
 export function App() {
-  const { section, id } = useRoute();
+  const route = useRoute();
   const { donnees: etat, erreur, relire } = useDonnees<EtatApp>('/api/etat');
   useEffect(() => {
     const minuteur = setInterval(relire, 60_000);
@@ -36,24 +25,19 @@ export function App() {
   }, [relire]);
   return (
     <>
-      <Barre courante={section} />
-      <main className={section === 'secretaire' ? 'plein' : undefined}>
+      <Barre courante={route.section} />
+      <main className={route.section === 'secretaire' ? 'plein' : undefined}>
         {erreur && (
           <p className="bandeau erreur" role="alert">
             {erreur}
           </p>
         )}
         {etat && <Etat etat={etat} relire={relire} />}
-        {section === 'organisations' &&
-          (id ? (
-            <Fiche key={id} id={id} domaines={etat?.domaines ?? []} />
-          ) : (
-            <Organisations domaines={etat?.domaines ?? []} />
-          ))}
-        {section === 'clients' && <Clients />}
-        {section === 'pipeline' && <Pipeline />}
-        {section === 'secretaire' && <Secretaire />}
-        {section === 'agenda' && <Agenda />}
+        {route.section === 'secretaire' ? (
+          <Secretaire />
+        ) : (
+          <Crm route={route} domaines={etat?.domaines ?? []} />
+        )}
       </main>
     </>
   );
