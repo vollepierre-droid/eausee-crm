@@ -213,7 +213,7 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
         // The contact exists in HubSpot: keep it, and say what is missing.
         await enregistre(null);
         const cause = error instanceof Error ? error.message : String(error);
-        throw new Error(`Contact créé mais non rattaché à l’organisation. ${cause}`, {
+        throw new Error(`Contact créé mais non rattaché à l’entreprise. ${cause}`, {
           cause: error,
         });
       }
@@ -305,7 +305,7 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
         .from(s.opportunites)
         .where(eq(s.opportunites.id, affaire.id));
       if (locale?.horsPipeline) {
-        throw new ErreurDemande('Cette affaire n’est plus dans le pipeline HubSpot.');
+        throw new ErreurDemande('Cette opportunité n’est plus dans le pipeline HubSpot.');
       }
       const toutes = await db.select().from(s.etapes);
       const etape = toutes.find((e) => e.id === operation.etape);

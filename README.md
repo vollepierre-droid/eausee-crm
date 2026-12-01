@@ -9,7 +9,7 @@ CRM développé pour EAUSEE.
 
 ## Statut
 
-Lots 1 à 3 : socle, CRM, agenda, secrétaire de direction, relances et comptes rendus. Conception et plans dans `docs/superpowers/`.
+Lots 1 à 3 : socle, CRM, agenda, secrétaire de direction, relances et comptes rendus. Refonte de l'interface (deux sections : Secrétaire de direction et CRM). Conception et plans dans `docs/superpowers/`.
 Pile : Node 24, TypeScript, Fastify, PostgreSQL, React.
 
 ## Démarrer

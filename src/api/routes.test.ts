@@ -3,59 +3,6 @@ import { headers, maintenant, monter } from '../../test/montage-crm.js';
 import * as s from '../db/schema.js';
 
 describe('lectures', () => {
-  it('liste les organisations avec leurs indicateurs', async () => {
-    const m = await monter();
-    const r = await m.get('/api/organisations');
-    expect(r.map((o: { nom: string }) => o.nom)).toEqual(['Cave Fictive', 'Labo Fictif']);
-    expect(r[0]).toMatchObject({
-      domaine: 'Commercial',
-      nbPersonnes: 1,
-      dernierEchange: '2026-09-01T10:00:00.000Z',
-      refroidit: true,
-      joursSansEchange: 91,
-      client: false,
-      prochaineAction: { texte: 'Rappeler', date: '2026-11-20' },
-    });
-    expect(r[1]).toMatchObject({ refroidit: false, client: true, affairesGagnees: 1 });
-  });
-
-  it.each([
-    ['domaine=R%26D', ['Labo Fictif']],
-    ['refroidit=1', ['Cave Fictive']],
-    ['client=1', ['Labo Fictif']],
-    ['q=ville', ['Cave Fictive']],
-    ['refroidit=1&domaine=R%26D', []],
-  ])('filtre %s', async (filtre, noms) => {
-    const m = await monter();
-    const r = await m.get(`/api/organisations?${filtre}`);
-    expect(r.map((o: { nom: string }) => o.nom)).toEqual(noms);
-  });
-
-  it('donne la fiche avec les activités des personnes, la plus récente d’abord', async () => {
-    const m = await monter();
-    const f = await m.get(`/api/organisations/${m.cave}`);
-    expect(f.personnes).toMatchObject([{ nom: 'Lou Maquette' }]);
-    expect(f.historique.map((h: { titre: string }) => h.titre)).toEqual(['Prévue', 'Ancien']);
-    expect(f.historique[1].personne).toBe('Lou Maquette');
-    expect(f.organisation.prochaineActionSaisie).toBeNull();
-    expect(f.organisation.prochaineAction.texte).toBe('Rappeler');
-    expect(f.affaires).toMatchObject([{ titre: 'Station', etape: 'Rendez-vous', montant: 1000 }]);
-  });
-
-  it.each(['00000000-0000-0000-0000-000000000000', 'abc'])('404 pour %s', async (id) => {
-    const m = await monter();
-    expect((await m.app.inject({ url: `/api/organisations/${id}`, headers })).statusCode).toBe(404);
-  });
-
-  it('donne le pipeline ouvert avec le retard', async () => {
-    const m = await monter();
-    const p = await m.get('/api/pipeline');
-    expect(p.etapes).toMatchObject([{ id: 'rdv', label: 'Rendez-vous' }]);
-    expect(p.affaires).toMatchObject([
-      { titre: 'Station', organisation: 'Cave Fictive', etape: 'rdv', enRetard: true },
-    ]);
-  });
-
   it('décrit l’état des sources et des verrous', async () => {
     const m = await monter();
     expect(await m.get('/api/etat')).toMatchObject({

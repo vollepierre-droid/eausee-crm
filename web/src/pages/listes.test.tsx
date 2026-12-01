@@ -29,8 +29,6 @@ const entreprise = (o: Partial<LigneEntreprise>): LigneEntreprise => ({
   refroidit: true,
   joursSansEchange: 77,
   prochaineAction: { texte: null, date: null },
-  client: true,
-  affairesGagnees: 1,
   position,
   contacts: [
     { id: 'p1', nom: 'Alix Démo' },

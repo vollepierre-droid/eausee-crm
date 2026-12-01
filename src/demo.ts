@@ -7,12 +7,15 @@ import * as s from './db/schema.js';
 import { instantParis, plusJours, prochainOuvre } from './planification/temps.js';
 
 // Everything below is invented: it only serves to look at the application without real accounts.
+// id, label, probability in percent, closing outcome
 const ETAPES = [
-  ['contact', 'Prise de contact'],
-  ['qualif', 'Qualification'],
-  ['visite', 'Visite de site'],
-  ['prop', 'Proposition'],
-  ['nego', 'Négociation'],
+  ['contact', 'Prise de contact', 10, null],
+  ['qualif', 'Qualification', 25, null],
+  ['visite', 'Visite de site', 40, null],
+  ['prop', 'Proposition', 60, null],
+  ['nego', 'Négociation', 80, null],
+  ['signe', 'Signé', 100, 'gagne'],
+  ['perdu', 'Abandonné', 0, 'perdu'],
 ] as const;
 
 // name, sector, domain, contact rhythm, days since last exchange, person
@@ -48,7 +51,16 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
 
   await db.transaction(async (tx) => {
     await tx.delete(s.etapes);
-    await tx.insert(s.etapes).values(ETAPES.map(([id, label], ordre) => ({ id, label, ordre })));
+    await tx.insert(s.etapes).values(
+      ETAPES.map(([id, label, probabilite, issue], ordre) => ({
+        id,
+        label,
+        ordre,
+        probabilite,
+        clos: issue !== null,
+        gagne: issue === 'gagne',
+      })),
+    );
     const ids = new Map<string, { e: string; c: string }>();
     for (const [i, [nom, secteur, domaine, rythme, depuis, personne]] of ORGANISATIONS.entries()) {
       const e = fiche();
@@ -85,15 +97,45 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
     const affaires = [
       ['Camping des Tests', 'Seconde unité', 'qualif', null],
       ['Domaine des Exemples', 'Station pour le lavage de chai', 'visite', null],
+      ['Domaine des Exemples', 'Extension du chai', 'prop', null],
       ['Conserverie Modèle', 'Eaux de process', 'prop', null],
       ['Lavage Modèle', 'Extension', 'nego', null],
-      ['Cave Pilote Fictive', 'Station pilote', 'nego', 'gagne'],
+      ['Lavage Modèle', 'Contrat annuel', 'prop', 'perdu'],
+      ['Cave Pilote Fictive', 'Station pilote', 'signe', 'gagne'],
     ] as const;
     for (const [nom, titre, etape, clos] of affaires) {
       await tx
         .insert(s.opportunites)
         .values({ ...fiche(), entrepriseId: de(nom).e, titre, etape, clos, montant: 1000 });
     }
+
+    // A second person at a company, and a person without one yet.
+    const [second] = await tx
+      .insert(s.contacts)
+      .values({
+        ...fiche(),
+        entrepriseId: de('Domaine des Exemples').e,
+        nom: 'Sam Brouillon',
+        email: 'contact-sam@example.com',
+        telephone: '06 39 98 02 40',
+        baseLegale: 'Base de démonstration',
+      })
+      .returning({ id: s.contacts.id });
+    await tx.insert(s.contactEntreprises).values([
+      {
+        contactId: de('Domaine des Exemples').c,
+        entrepriseId: de('Domaine des Exemples').e,
+        principal: true,
+      },
+      { contactId: second!.id, entrepriseId: de('Domaine des Exemples').e },
+    ]);
+    await tx.insert(s.contacts).values({
+      ...fiche(),
+      nom: 'Robin Isolé',
+      email: 'contact-robin@example.com',
+      telephone: '06 39 98 02 41',
+      baseLegale: 'Base de démonstration',
+    });
 
     await tx.insert(s.opportunites).values({
       ...fiche(),

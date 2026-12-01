@@ -115,7 +115,7 @@ describe('rendez-vous', () => {
       'GET /api/rendez-vous/r1': detail,
       'GET /api/rendez-vous/r1/compte-rendu': notes,
       'GET /api/captures': [notes],
-      'GET /api/organisations': [],
+      'GET /api/entreprises': [],
       'GET /api/executant': { vu: null, disponible: false },
     });
     render(<Detail id="r1" />);

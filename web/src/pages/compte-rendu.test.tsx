@@ -41,7 +41,7 @@ function monter(
   const etat = { c };
   const api = simulerApi({
     'GET /api/captures': () => ({ corps: etat.c ? [etat.c] : [] }),
-    'GET /api/organisations': [fiche, { id: 'f', nom: 'Cave Fictive' }],
+    'GET /api/entreprises': [fiche, { id: 'f', nom: 'Cave Fictive' }],
     'GET /api/executant': { vu: '2026-12-01T09:00:00Z', disponible: true },
     'PATCH /api/captures/c1': () => ({ corps: etat.c }),
     'POST /api/captures': () => ({
@@ -387,7 +387,7 @@ describe('Secrétaire', () => {
         type: 'compte_rendu',
         texte: 'Mes notes',
       }),
-      'GET /api/organisations': [],
+      'GET /api/entreprises': [],
       'GET /api/executant': { vu: null, disponible: false },
     });
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });

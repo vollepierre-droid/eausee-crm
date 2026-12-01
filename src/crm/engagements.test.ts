@@ -18,7 +18,7 @@ async function preparer(o: { reel?: boolean } = {}) {
         .values({ sens: 'nous', texte: 'x', entrepriseId: e.id, ...v })
         .returning()
     )[0]!;
-  const fiche = async () => (await m.get(`/api/organisations/${e.id}`)).corps.engagements;
+  const fiche = async () => (await m.get(`/api/entreprises/${e.id}`)).corps.engagements;
   const cocher = (id: string, fait = true) => m.post(`/api/engagements/${id}/fait`, { fait });
   const relire = async (id: string) =>
     (await m.db.select().from(s.engagements).where(eq(s.engagements.id, id)))[0]!;
