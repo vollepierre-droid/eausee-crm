@@ -775,3 +775,78 @@ main.plein {
   display: block;
   font-weight: 400;
 }
+.cap-pied {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 8px 16px;
+}
+.cap-saisie {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cap-saisie select {
+  width: auto;
+}
+.cap-saisie input {
+  flex: 1;
+  min-width: 220px;
+  width: auto;
+}
+.cap-liste {
+  position: relative;
+}
+.cap-liste ul {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 5;
+  width: min(520px, 90vw);
+  max-height: 60vh;
+  overflow: auto;
+}
+.cap-notes,
+.cap-formulaire,
+.cap-apercu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cap-colonnes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+.cap-formulaire fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--brume);
+  border-radius: 12px;
+}
+.cap-engagement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cap-engagement select,
+.cap-engagement input[type='date'] {
+  width: auto;
+}
+.cap-engagement input:not([type]) {
+  flex: 1;
+  min-width: 200px;
+  width: auto;
+}
+.cap-case {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

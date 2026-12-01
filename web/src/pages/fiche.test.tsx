@@ -10,6 +10,26 @@ afterEach(() => {
 });
 
 const fiche = {
+  engagements: [
+    {
+      id: 'g1',
+      sens: 'nous',
+      texte: 'Envoyer la fiche',
+      echeance: '2026-11-30',
+      fait: false,
+      enRetard: true,
+      tache: true,
+    },
+    {
+      id: 'g2',
+      sens: 'eux',
+      texte: 'Transmettre le relevé',
+      echeance: null,
+      fait: false,
+      enRetard: false,
+      tache: false,
+    },
+  ],
   organisation: {
     id: 'a',
     nom: 'Cave Fictive',
@@ -229,5 +249,49 @@ describe('Fiche', () => {
     cliquer('Créer le contact');
     await screen.findByText('Simulation : rien n’a été écrit dans HubSpot.');
     expect((screen.getByLabelText('Prénom') as HTMLInputElement).value).toBe('Eden');
+  });
+});
+
+describe('fiche : comptes rendus et engagements', () => {
+  it('sépare nos engagements des leurs et coche l’un d’eux', async () => {
+    const api = simulerApi({
+      'GET /api/organisations/a': fiche,
+      'POST /api/engagements/g1/fait': { simulation: false },
+    });
+    render(<Fiche id="a" domaines={[]} />);
+    const nous = await screen.findByRole('region', { name: 'Nos engagements' });
+    expect(nous.textContent).toContain('Envoyer la fiche');
+    expect(nous.textContent).toContain('En retard');
+    expect(screen.getByRole('region', { name: 'Leurs engagements' }).textContent).toContain(
+      'Transmettre le relevé',
+    );
+    fireEvent.click(screen.getByLabelText('Envoyer la fiche'));
+    await screen.findByText('Enregistré dans HubSpot.');
+    expect(api.appels.find((x) => x.method === 'POST')).toEqual({
+      method: 'POST',
+      chemin: '/api/engagements/g1/fait',
+      corps: { fait: true },
+    });
+  });
+
+  it('annonce la simulation d’une coche liée à une tâche', async () => {
+    simulerApi({
+      'GET /api/organisations/a': fiche,
+      'POST /api/engagements/g1/fait': { simulation: true },
+    });
+    render(<Fiche id="a" domaines={[]} />);
+    fireEvent.click(await screen.findByLabelText('Envoyer la fiche'));
+    await screen.findByText('Simulation : rien n’a été écrit dans HubSpot.');
+  });
+
+  it('ouvre un compte rendu pour cette organisation', async () => {
+    simulerApi({
+      'GET /api/organisations/a': fiche,
+      'GET /api/organisations': [],
+      'GET /api/executant': { vu: null, disponible: false },
+    });
+    render(<Fiche id="a" domaines={[]} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajouter un compte rendu' }));
+    expect(screen.getByRole('dialog', { name: 'Compte rendu' })).toBeTruthy();
   });
 });

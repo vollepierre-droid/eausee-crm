@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import * as s from '../db/schema.js';
+import { engagementsDe, type EngagementVue } from './engagements.js';
 import { estClient, jourParis, prochaineAction, refroidissement } from './regles.js';
 
 export type Prochaine = { texte: string | null; date: string | null };
@@ -50,6 +51,7 @@ export type Fiche = {
     montant: number | null;
     echeance: string | null;
   }[];
+  engagements: EngagementVue[];
 };
 export type Pipeline = {
   etapes: (typeof s.etapes.$inferSelect)[];
@@ -177,7 +179,13 @@ export async function ficheOrganisation(
   const a = autour(t, e.id);
   const labels = new Map((await db.select().from(s.etapes)).map((x) => [x.id, x.label]));
   const noms = new Map(a.personnes.map((p) => [p.id, p.nom]));
+  const engagements = await engagementsDe(
+    db,
+    { entrepriseId: e.id, contacts: new Set(a.personnes.map((p) => p.id)) },
+    maintenant,
+  );
   return {
+    engagements,
     organisation: {
       ...ligne(t, e, maintenant),
       contexte: e.contexte,

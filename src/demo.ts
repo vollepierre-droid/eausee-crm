@@ -130,6 +130,44 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
       });
     }
 
+    const labo = de('Labo Fictif');
+    await tx.insert(s.captures).values([
+      {
+        type: 'compte_rendu',
+        texte:
+          'Protocole relu avec Alix. Nouveau point en mars. Envoyer le protocole corrigé, ils transmettent le calendrier.',
+        entrepriseId: labo.e,
+        contactId: labo.c,
+        demande: 'prete',
+        proposition: {
+          resume: 'Le protocole a été relu ; un nouveau point est prévu au printemps.',
+          participants: ['Alix Modèle'],
+          pointsCles: ['Protocole d’analyses relu'],
+          decisions: ['Nouveau point technique en mars'],
+          engagements: [
+            { sens: 'nous', texte: 'Envoyer le protocole corrigé', echeance: plusJours(jour, 4) },
+            { sens: 'eux', texte: 'Transmettre le calendrier du laboratoire', echeance: null },
+          ],
+          suite: { titre: 'Fixer le point de mars', type: 'email', jour: plusJours(jour, 90) },
+        },
+      },
+      { type: 'idee', texte: 'Proposer un reportage sur la station pilote.' },
+    ]);
+    await tx.insert(s.engagements).values([
+      {
+        sens: 'nous',
+        texte: 'Envoyer la fiche technique',
+        echeance: plusJours(jour, 3),
+        entrepriseId: de('Domaine des Exemples').e,
+      },
+      {
+        sens: 'eux',
+        texte: 'Transmettre le relevé de consommation',
+        echeance: plusJours(jour, 10),
+        entrepriseId: de('Domaine des Exemples').e,
+      },
+    ]);
+
     const demain = prochainOuvre(jour);
     // organisation, title, day, start, end
     const rdv = [

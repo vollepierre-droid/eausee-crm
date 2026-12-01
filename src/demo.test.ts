@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestDb } from '../test/postgres.js';
+import { lireProposition } from './captures/proposition.js';
+import { aTraiter } from './crm/captures.js';
 import { journee } from './crm/journee.js';
 import { listeOrganisations } from './crm/lectures.js';
 import { relances } from './crm/relances.js';
@@ -49,6 +51,18 @@ describe('démonstration', () => {
       new Set(['retard', 'jour', 'froide', 'affaire']),
     );
     expect(actions.every((a) => a.contact?.email && a.contact.telephone)).toBe(true);
+  });
+
+  it('laisse une capture avec sa proposition et des engagements des deux côtés', async () => {
+    const db = await monter();
+    await chargerDemo(db, '2026-12-01');
+    const captures = await aTraiter(db);
+    const prete = captures.find((c) => c.demande === 'prete')!;
+    expect(prete.organisation).not.toBeNull();
+    expect(lireProposition(prete.proposition).engagements.length).toBeGreaterThan(0);
+    expect(captures.some((c) => c.demande === 'aucune')).toBe(true);
+    const sens = (await db.select().from(s.engagements)).map((e) => e.sens);
+    expect(new Set(sens)).toEqual(new Set(['nous', 'eux']));
   });
 
   it('n’emploie que des coordonnées fictives', async () => {

@@ -1,5 +1,6 @@
 import type { Journee } from '../../../../src/crm/journee.js';
 import type { Mode } from '../../../../src/planification/mode.js';
+import { PriseDeNotes } from '../captures/PriseDeNotes.js';
 import type { Actions } from './ecriture.js';
 import { duree, heure, jourLong } from './temps.js';
 
@@ -17,10 +18,12 @@ export function Maintenant({
   j,
   maintenant,
   actions,
+  compteRendu,
 }: {
   j: Journee;
   maintenant: Date;
   actions: Actions;
+  compteRendu: (rendezVousId: string) => void;
 }) {
   const c = j.courant;
   const tache = j.mode === 'bloc' ? c?.tache : null;
@@ -63,8 +66,14 @@ export function Maintenant({
         </>
       )}
       {c && c.personnes.length > 0 && <p>{c.personnes.join(', ')}</p>}
+      {j.mode === 'rdv' && c?.id && <PriseDeNotes key={c.id} rendezVousId={c.id} />}
       {(j.mode === 'rdv' || j.mode === 'fin') && (
         <p className="ligne">
+          {j.mode === 'fin' && c?.id && (
+            <button className="principal" onClick={() => compteRendu(c.id!)}>
+              Compte rendu
+            </button>
+          )}
           <a
             className="bouton"
             href={c?.organisation ? `#/organisations/${c.organisation.id}` : '#/organisations'}
