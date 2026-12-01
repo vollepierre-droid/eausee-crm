@@ -622,6 +622,8 @@ main.plein {
 }
 .sec-bascule {
   flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
   text-align: left;
 }
 .sec-apercu {
@@ -768,4 +770,8 @@ main.plein {
   .seq-corps {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.sec-bascule .sous {
+  display: block;
+  font-weight: 400;
 }
