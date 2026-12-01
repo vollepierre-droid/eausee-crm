@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { domaineDe } from '../../crm/doublons.js';
 import type { Db } from '../../db/index.js';
 import * as s from '../../db/schema.js';
 import type { HsObject, HubspotClient } from './client.js';
@@ -33,6 +34,16 @@ export type Operation =
       nom: string;
       champs: ChampsContact;
     }
+  | { op: 'entreprise.creer'; nom: string; site?: string | undefined }
+  | {
+      op: 'affaire.creer';
+      titre: string;
+      entrepriseId: string;
+      contactId?: string | undefined;
+      etape: string;
+      montant?: number | undefined;
+      echeance?: string | undefined;
+    }
   | { op: 'affaire.etape'; id: string; etape: string }
   | { op: 'note.creer'; cible: CibleNote; texte: string }
   | { op: 'tache.terminer'; id: string }
@@ -53,6 +64,7 @@ export type Contexte = {
   reel: boolean;
   baseLegale: string | null;
   proprietaire?: string | null;
+  pipelineId: string;
 };
 
 export class ErreurDemande extends Error {
@@ -206,6 +218,84 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
         });
       }
       return { simulation: false, id: await enregistre(entreprise.id) };
+    }
+
+    case 'entreprise.creer': {
+      const nom = operation.nom.trim();
+      if (!nom) throw new ErreurDemande('Indiquez le nom de l’entreprise.');
+      const domaine = domaineDe(operation.site ?? '');
+      const envoi = { name: nom, ...(domaine ? { domain: domaine } : {}) };
+      if (!ctx.reel) return { simulation: true };
+      const o = await client.request<HsObject>('POST', '/crm/v3/objects/companies', {
+        properties: envoi,
+      });
+      const r = await db.transaction((tx) =>
+        enregistrer(tx, s.entreprises, mapEntreprise(reponse(o, envoi))),
+      );
+      return { simulation: false, id: r.id };
+    }
+
+    case 'affaire.creer': {
+      const titre = operation.titre.trim();
+      if (!titre) throw new ErreurDemande('Indiquez le titre de l’opportunité.');
+      const { montant, echeance } = operation;
+      if (montant !== undefined && !(Number.isInteger(montant) && montant >= 0)) {
+        throw new ErreurDemande('Le montant est un nombre entier positif.');
+      }
+      const toutes = await db.select().from(s.etapes);
+      const etape = toutes.find((e) => e.id === operation.etape && !e.clos);
+      if (!etape) throw new ErreurDemande('Étape inconnue.');
+      const entreprise = await connue(db, s.entreprises, operation.entrepriseId);
+      const contact = operation.contactId
+        ? await connue(db, s.contacts, operation.contactId)
+        : null;
+      const envoi = {
+        dealname: titre,
+        dealstage: etape.id,
+        pipeline: ctx.pipelineId,
+        ...(montant !== undefined ? { amount: String(montant) } : {}),
+        ...(echeance ? { closedate: echeance } : {}),
+        ...(ctx.proprietaire ? { hubspot_owner_id: ctx.proprietaire } : {}),
+      };
+      if (!ctx.reel) return { simulation: true };
+      const o = await client.request<HsObject>('POST', '/crm/v3/objects/deals', {
+        properties: envoi,
+      });
+      const cree = mapAffaire(reponse(o, envoi), toutes);
+      // Only the links HubSpot accepted are kept: the next sync reads the same.
+      const enregistre = (liee: boolean, contactId: string | null) =>
+        db.transaction(async (tx) => {
+          const r = await enregistrer(tx, s.opportunites, {
+            ...cree,
+            ...(liee ? { entrepriseId: entreprise.id } : {}),
+            ...(contactId ? { contactId } : {}),
+          });
+          const commun = { opportuniteId: r.id, principal: true, source: SOURCE };
+          if (liee) {
+            await tx
+              .insert(s.affaireEntreprises)
+              .values({ ...commun, entrepriseId: entreprise.id })
+              .onConflictDoNothing();
+          }
+          if (contactId) {
+            await tx
+              .insert(s.affaireContacts)
+              .values({ ...commun, contactId })
+              .onConflictDoNothing();
+          }
+          return r.id;
+        });
+      let liee = false;
+      try {
+        await associer('deals', o.id, 'companies', entreprise.sourceId);
+        liee = true;
+        if (contact) await associer('deals', o.id, 'contacts', contact.sourceId);
+      } catch (error) {
+        await enregistre(liee, null);
+        const cause = error instanceof Error ? error.message : String(error);
+        throw new Error(`Opportunité créée mais non rattachée. ${cause}`, { cause: error });
+      }
+      return { simulation: false, id: await enregistre(true, contact?.id ?? null) };
     }
 
     case 'affaire.etape': {

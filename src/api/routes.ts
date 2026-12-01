@@ -74,6 +74,19 @@ const nouvelleTache = z.strictObject({
   echeance,
   entrepriseId: uuid.optional(),
   contactId: uuid.optional(),
+  opportuniteId: uuid.optional(),
+});
+const nouvelleEntreprise = z.strictObject({
+  nom: z.string().max(500),
+  site: z.string().max(500).optional(),
+});
+const nouvelleAffaire = z.strictObject({
+  titre: z.string().max(500),
+  entrepriseId: uuid,
+  contactId: uuid.optional(),
+  etape: z.string().max(200),
+  montant: z.number().int().min(0).max(2_000_000_000).optional(),
+  echeance: z.iso.date().optional(),
 });
 const periode = z.object({ du: z.iso.date(), au: z.iso.date() });
 const filtres = z.object({
@@ -123,6 +136,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       reel: reelles,
       baseLegale: config.hubspot.baseLegale,
       proprietaire: config.hubspot.proprietaire,
+      pipelineId: config.hubspot.pipelineId,
     };
   };
   const ecrire = async (operation: Operation) => executer(await contexte(), operation);
@@ -181,6 +195,12 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       id: identifiant(request.params),
       champs: champsFiche.parse(request.body),
     }),
+  );
+  app.post('/api/entreprises', async (request) =>
+    ecrire({ op: 'entreprise.creer', ...nouvelleEntreprise.parse(request.body) }),
+  );
+  app.post('/api/opportunites', async (request) =>
+    ecrire({ op: 'affaire.creer', ...nouvelleAffaire.parse(request.body) }),
   );
   app.post('/api/contacts', async (request) =>
     ecrire({ op: 'contact.creer', ...nouveau.parse(request.body) }),

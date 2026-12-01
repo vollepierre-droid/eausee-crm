@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { headers, maintenant, monter } from '../../test/montage-crm.js';
 import * as s from '../db/schema.js';
@@ -378,5 +379,129 @@ describe('rendez-vous', () => {
       { titre: 'Visite', lie: true },
       { titre: 'Plus tard', lie: false },
     ]);
+  });
+});
+
+const ouvrir = async (m: Awaited<ReturnType<typeof monterCrm>>) => {
+  await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+};
+
+describe('création', () => {
+  it('crée une entreprise puis une opportunité visible dans les fiches', async () => {
+    const m = await monterCrm({ reel: true });
+    await m.db
+      .update(s.entreprises)
+      .set({ source: 'hubspot', sourceId: '1' })
+      .where(eq(s.entreprises.id, m.cave));
+    await m.db
+      .update(s.contacts)
+      .set({ source: 'hubspot', sourceId: '10' })
+      .where(eq(s.contacts.id, m.alix));
+    await ouvrir(m);
+    const societe = await m.envoyer('POST', '/api/entreprises', { nom: 'Atelier Démo' });
+    expect(societe.statusCode).toBe(200);
+    expect(societe.json()).toMatchObject({ simulation: false });
+    const r = await m.envoyer('POST', '/api/opportunites', {
+      titre: 'Filtration',
+      entrepriseId: m.cave,
+      contactId: m.alix,
+      etape: 'offre',
+    });
+    expect(r.statusCode).toBe(200);
+    for (const url of [`/api/entreprises/${m.cave}`, `/api/contacts/${m.alix}`]) {
+      expect(noms((await m.get(url)).liens.opportunites)).toContain('Filtration');
+    }
+  });
+
+  it('verrou fermé : simulation', async () => {
+    const m = await monterCrm();
+    const r = await m.envoyer('POST', '/api/entreprises', { nom: 'Atelier Démo' });
+    expect(r.json()).toEqual({ simulation: true });
+    expect(await m.get('/api/entreprises')).toHaveLength(2);
+  });
+
+  it('répond 502 quand HubSpot refuse', async () => {
+    const m = await monterCrm({ reel: true });
+    await ouvrir(m);
+    m.faux.echouer('/crm/v3/objects/companies', 400);
+    const r = await m.envoyer('POST', '/api/entreprises', { nom: 'Atelier Démo' });
+    expect(r.statusCode).toBe(502);
+    expect(await m.get('/api/entreprises')).toHaveLength(2);
+  });
+
+  it.each([
+    ['/api/entreprises', { nom: '' }],
+    ['/api/opportunites', { titre: 'X', entrepriseId: 'abc', etape: 'rdv' }],
+    [
+      '/api/opportunites',
+      {
+        titre: 'X',
+        entrepriseId: '00000000-0000-0000-0000-000000000000',
+        etape: 'rdv',
+        montant: -1,
+      },
+    ],
+  ])('400 sur %s %o', async (url, corps) => {
+    const m = await monterCrm({ reel: true });
+    expect((await m.envoyer('POST', url, corps)).statusCode).toBe(400);
+  });
+
+  it('accepte une activité sur une opportunité', async () => {
+    const m = await monterCrm();
+    await m.db
+      .update(s.opportunites)
+      .set({ source: 'hubspot', sourceId: '20' })
+      .where(eq(s.opportunites.id, m.affaire));
+    const r = await m.envoyer('POST', '/api/taches', {
+      titre: 'Chiffrer',
+      type: 'tache',
+      echeance: '2026-12-04T09:00:00Z',
+      opportuniteId: m.affaire,
+    });
+    expect(r.json()).toEqual({ simulation: true });
+  });
+});
+
+describe('fiches déjà là', () => {
+  const chercher = async (m: Awaited<ReturnType<typeof monterCrm>>, corps: object) =>
+    noms((await m.envoyer('POST', '/api/doublons', corps)).json());
+
+  it('trouve le même nom ou le même domaine', async () => {
+    const m = await monterCrm();
+    await m.db.insert(s.entreprises).values({ nom: 'Étude Démo', domaine: 'www.example.org' });
+    expect(await chercher(m, { type: 'entreprise', nom: 'etude  demo' })).toEqual(['Étude Démo']);
+    expect(
+      await chercher(m, { type: 'entreprise', nom: 'Autre', site: 'https://example.org' }),
+    ).toEqual(['Étude Démo']);
+    expect(await chercher(m, { type: 'entreprise', nom: 'Autre' })).toEqual([]);
+    expect(await chercher(m, { type: 'affaire', nom: 'STATION' })).toEqual(['Station']);
+  });
+
+  it('trouve la même adresse, principale ou secondaire', async () => {
+    const m = await monterCrm();
+    await m.db.insert(s.contactEmails).values({ contactId: m.lou, email: 'autre@example.org' });
+    expect(await chercher(m, { type: 'contact', email: 'ALIX@example.com' })).toEqual([
+      'Alix Démo',
+    ]);
+    expect(await chercher(m, { type: 'contact', email: 'autre@example.org' })).toEqual([
+      'Lou Maquette',
+    ]);
+    expect(await chercher(m, { type: 'contact', nom: '', email: '' })).toEqual([]);
+  });
+
+  it('retrouve l’entreprise d’une adresse', async () => {
+    const m = await monterCrm();
+    await m.db
+      .update(s.entreprises)
+      .set({ domaine: 'example.com' })
+      .where(eq(s.entreprises.id, m.cave));
+    const pour = (email: string) =>
+      m.get(`/api/entreprise-pour-adresse?email=${encodeURIComponent(email)}`);
+    expect(await pour('x@example.com')).toEqual({
+      entreprise: { id: m.cave, nom: 'Cave Fictive' },
+      domaine: 'example.com',
+    });
+    expect(await pour('x@example.net')).toEqual({ entreprise: null, domaine: 'example.net' });
+    expect(await pour(`x@${'gmail.com'}`)).toEqual({ entreprise: null, domaine: null });
   });
 });
