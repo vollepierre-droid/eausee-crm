@@ -44,6 +44,14 @@ const fiche = {
   reunions: [],
   historique: [],
   engagements: [],
+  suivi: {
+    etapeRadar: null,
+    priorite: null,
+    apporteur: null,
+    gestionnaire: null,
+    apporteurHerite: false,
+    auRadar: false,
+  },
   opportunite: { ...opportunite, motif: null, prochaineEtape: null },
 };
 
@@ -69,6 +77,7 @@ describe('écran sous la fiche', () => {
         priorites: [],
         prochains: [],
       },
+      'GET /api/profils': [],
       'GET /api/entreprises': [],
       'GET /api/contacts': [],
       'GET /api/activites': { enRetard: [], duJour: [], aVenir: [] },

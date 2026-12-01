@@ -47,11 +47,20 @@ function cibleDe(t: Tables, x: Tables['taches'][number]): Cible | null {
       id: affaire.id,
       nom: affaire.titre,
       entrepriseId: affaire.entrepriseId,
+      priorite: prioriteDe(t, 'affaire', affaire.id),
     };
   }
   const id = x.entrepriseId ?? t.contacts.find((c) => c.id === x.contactId)?.entrepriseId;
   const e = t.entreprises.find((y) => y.id === id);
-  return e ? { type: 'entreprise', id: e.id, nom: e.nom, entrepriseId: e.id } : null;
+  return e
+    ? {
+        type: 'entreprise',
+        id: e.id,
+        nom: e.nom,
+        entrepriseId: e.id,
+        priorite: prioriteDe(t, 'entreprise', e.id),
+      }
+    : null;
 }
 
 export async function accueil(
@@ -161,13 +170,25 @@ export async function accueil(
       sansActivite: suivies
         .filter((a) => a.clos === null && !occupees.has(a.id))
         .map((a) => ({
-          cible: { type: 'affaire', id: a.id, nom: a.titre, entrepriseId: a.entrepriseId },
+          cible: {
+            type: 'affaire',
+            id: a.id,
+            nom: a.titre,
+            entrepriseId: a.entrepriseId,
+            priorite: prioriteDe(t, 'affaire', a.id),
+          },
           montant: a.montant,
         })),
       refroidissent: lignes
         .filter((o) => o.refroidit)
         .map((o) => ({
-          cible: { type: 'entreprise', id: o.id, nom: o.nom, entrepriseId: o.id },
+          cible: {
+            type: 'entreprise',
+            id: o.id,
+            nom: o.nom,
+            entrepriseId: o.id,
+            priorite: prioriteDe(t, 'entreprise', o.id),
+          },
           jours: o.joursSansEchange!,
         })),
     }),

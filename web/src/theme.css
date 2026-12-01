@@ -1200,3 +1200,55 @@ tr.ouvrable:focus-visible {
 .carte-radar[draggable='true'] {
   cursor: grab;
 }
+
+/* Priority: three bars and a word. */
+.prio {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+  font: 800 11.5px var(--titre);
+  white-space: nowrap;
+}
+.prio .barres {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.prio i {
+  width: 4px;
+  border-radius: 2px;
+  background: var(--brume);
+}
+.prio i:nth-child(1) {
+  height: 6px;
+}
+.prio i:nth-child(2) {
+  height: 9px;
+}
+.prio i:nth-child(3) {
+  height: 12px;
+}
+.prio.haute {
+  color: #9c430a;
+}
+.prio.haute i.plein {
+  background: #c4560f;
+}
+.prio.moyenne {
+  color: var(--lien);
+}
+.prio.moyenne i.plein {
+  background: var(--lien);
+}
+.prio.basse {
+  color: var(--ardoise);
+}
+.prio.basse i.plein {
+  background: var(--ardoise);
+}
+.profil {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

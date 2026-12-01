@@ -186,6 +186,15 @@ describe('cycle de vente', () => {
     expect(screen.getByText('Déplacée').closest('tr')!.textContent).toContain('Hors du pipeline');
   });
 
+  it('montre la priorité sur les cartes qui en ont une', async () => {
+    await monter();
+    expect(within(carte('Station')).queryByText(/Priorité/)).toBeNull();
+    cleanup();
+    opportunites[0] = affaire({ priorite: 'moyenne' });
+    await monter();
+    expect(within(carte('Station')).getByText('Priorité moyenne')).toBeTruthy();
+  });
+
   it('montre montant, titre, entreprise et prochaine activité', async () => {
     await monter();
     expect(carte('Station').textContent).toMatch(/1\s000\s€/);

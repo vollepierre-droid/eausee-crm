@@ -36,7 +36,7 @@ const donnees: Donnees = {
   priorites: [
     {
       motif: 'retard',
-      cible: { type: 'affaire', id: 'o1', nom: 'Station', entrepriseId: 'a' },
+      cible: { type: 'affaire', id: 'o1', nom: 'Station', entrepriseId: 'a', priorite: 'haute' },
       texte: 'Rappeler',
       date: '2026-11-20',
     },
@@ -137,6 +137,13 @@ describe('accueil du CRM', () => {
     expect(screen.getByRole('link', { name: 'Préparer' }).getAttribute('href')).toBe(
       '#/crm/rendez-vous/r1',
     );
+  });
+
+  it('montre la priorité des lignes qui en ont une', async () => {
+    await monter();
+    const zone = screen.getByRole('region', { name: 'À traiter en priorité' });
+    expect(within(zone).getAllByText('Priorité haute')).toHaveLength(1);
+    expect(within(zone).queryByText(/Priorité (moyenne|basse)/)).toBeNull();
   });
 
   it('dit quand il n’y a rien', async () => {

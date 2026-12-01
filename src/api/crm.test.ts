@@ -275,6 +275,14 @@ describe('accueil', () => {
     expect(a.prochains[0].organisation).toBe('Cave Fictive');
   });
 
+  it('porte la priorité réglée sur la fiche jusqu’à la ligne à traiter', async () => {
+    const m = await monterSemaine();
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.affaire}`, { priorite: 'haute' });
+    const a = await m.get('/api/crm/accueil');
+    expect(a.priorites[0].cible).toMatchObject({ id: m.affaire, priorite: 'haute' });
+    expect(a.priorites[1].cible.priorite).toBeNull();
+  });
+
   it('suit les étapes ouvertes dans l’ordre, puis « Autres »', async () => {
     const m = await monterSemaine();
     const a = await m.get('/api/crm/accueil');

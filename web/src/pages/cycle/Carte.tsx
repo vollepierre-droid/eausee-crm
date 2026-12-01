@@ -3,6 +3,7 @@ import type { LigneOpportunite } from '../../../../src/crm/fiches.js';
 import { date, montant, ou } from '../../format.js';
 import { adresse } from '../../route.js';
 import { jourParis } from '../agenda/dates.js';
+import { Priorite } from '../radar/Priorite.js';
 
 function Suite({ a }: { a: LigneOpportunite }) {
   const { texte, date: jour } = a.prochaineAction;
@@ -38,6 +39,7 @@ export function Carte({
         </a>
       </strong>
       <span>{ou(a.entreprise?.nom)}</span>
+      <Priorite valeur={a.priorite} />
       <Suite a={a} />
     </article>
   );

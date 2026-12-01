@@ -3,6 +3,8 @@ export type Cible = {
   id: string;
   nom: string;
   entrepriseId: string | null;
+  // Set by hand on the record; absent when none.
+  priorite?: 'haute' | 'moyenne' | 'basse' | null;
 };
 export type Priorite = {
   motif: 'retard' | 'jour' | 'sans_activite' | 'refroidit';

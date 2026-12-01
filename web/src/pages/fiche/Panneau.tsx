@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FicheDetail } from '../../../../src/crm/fiches.js';
 import { useDonnees } from '../../api.js';
+import { useProfil } from '../../profil.js';
 import { VUE_DE } from '../../route.js';
 import { Panneau as CompteRendu } from '../captures/Panneau.js';
 import { Chargement } from '../commun.js';
@@ -55,6 +56,7 @@ export function Panneau({
     setARafraichir(true);
     relireTout();
   });
+  const { courant: profil } = useProfil();
   const [onglet, setOnglet] = useState<Onglet>('vue');
   const [compteRendu, setCompteRendu] = useState(false);
 
@@ -76,7 +78,11 @@ export function Panneau({
 
   const nouveau = donnees && compteRenduDe(donnees);
   const affaire = donnees?.type === 'affaire' ? donnees.opportunite : null;
-  const changer = (etape: string) => void ecrire(`/api/affaires/${id}/etape`, 'POST', { etape });
+  const changer = (etape: string) =>
+    void ecrire(`/api/affaires/${id}/etape`, 'POST', {
+      etape,
+      ...(profil ? { auteurId: profil } : {}),
+    });
   // The earliest closing stage of each kind, as HubSpot orders them.
   const issue = (gagne: boolean) =>
     affaire && !affaire.horsPipeline && affaire.clos !== (gagne ? 'gagne' : 'perdu')

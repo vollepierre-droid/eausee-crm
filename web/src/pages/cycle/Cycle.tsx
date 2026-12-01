@@ -12,6 +12,7 @@ import { Table } from '../listes/Table.js';
 import { SOUS_ETAPES } from '../../../../src/crm/radar.js';
 import { api } from '../../api.js';
 import { Colonnes, type Colonne, type Issue } from './Colonnes.js';
+import { useProfil } from '../../profil.js';
 import { Frise } from './Frise.js';
 
 const FILTRES = {
@@ -29,6 +30,7 @@ export function Cycle() {
     opportunites.relire();
     resume.relire();
   });
+  const { courant: profil } = useProfil();
   const [vue, setVue] = useState<'Colonnes' | 'Liste'>('Colonnes');
   const [choisie, setChoisie] = useState<string | null>(null);
   const [filtres, setFiltres] = useState(false);
@@ -152,7 +154,12 @@ export function Cycle() {
           issues={issues}
           choisie={choisie}
           etiqueter={(f, etape) => void etiqueter(f, etape)}
-          deplacer={(a, etape) => void ecrire(`/api/affaires/${a.id}/etape`, 'POST', { etape })}
+          deplacer={(a, etape) =>
+            void ecrire(`/api/affaires/${a.id}/etape`, 'POST', {
+              etape,
+              ...(profil ? { auteurId: profil } : {}),
+            })
+          }
         />
       ) : gardees.length === 0 ? (
         <p className="carte vide">Aucune opportunité pour ces filtres.</p>

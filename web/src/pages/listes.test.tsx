@@ -174,6 +174,24 @@ describe('listes', () => {
     expect(screen.getByText('lou@example.com')).toBeTruthy();
   });
 
+  it('montre la priorité dans les trois listes', async () => {
+    simulerApi({
+      'GET /api/entreprises': [entreprise({ priorite: 'haute' })],
+      'GET /api/contacts': [contact({ priorite: 'basse' })],
+      'GET /api/opportunites': [opportunite({ priorite: 'moyenne' })],
+    });
+    render(
+      <>
+        <Entreprises domaines={[]} />
+        <Contacts />
+        <Opportunites />
+      </>,
+    );
+    expect(await screen.findByText('Priorité haute')).toBeTruthy();
+    expect(screen.getByText('Priorité basse')).toBeTruthy();
+    expect(screen.getByText('Priorité moyenne')).toBeTruthy();
+  });
+
   it('opportunités : colonnes et hors pipeline', async () => {
     routes();
     render(<Opportunites />);

@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState } from 'react';
 import { Accueil } from '../pages/accueil/Accueil.js';
 import { Recherche } from '../pages/crm/Recherche.js';
+import { Profil } from '../pages/radar/Profil.js';
 import { Creer } from '../pages/crm/Creer.js';
 import { RendezVous } from '../pages/rendezvous/RendezVous.js';
 import { Agenda } from '../pages/agenda/Agenda.js';
@@ -44,6 +45,7 @@ export function Crm({
         <div className="haut">
           <h1>CRM</h1>
           <Recherche />
+          <Profil />
           <Creer apres={relire} />
         </div>
         <nav aria-label="Rubriques du CRM">

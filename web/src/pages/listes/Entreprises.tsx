@@ -4,6 +4,7 @@ import { useDonnees } from '../../api.js';
 import { date } from '../../format.js';
 import { adresse } from '../../route.js';
 import { Chargement } from '../commun.js';
+import { Priorite } from '../radar/Priorite.js';
 import { libellePosition, Table, type Colonne } from './Table.js';
 
 const noms = (l: LigneEntreprise) => {
@@ -22,6 +23,7 @@ const COLONNES: Colonne<LigneEntreprise>[] = [
       <>
         <strong>{l.nom}</strong>
         <span className="sous">{[l.secteur, l.ville].filter(Boolean).join(' · ')}</span>
+        <Priorite valeur={l.priorite} />
       </>
     ),
   },
