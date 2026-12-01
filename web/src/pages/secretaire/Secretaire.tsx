@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Journee } from '../../../../src/crm/journee.js';
+import type { ActionPreparee } from '../../../../src/crm/relances.js';
 import { useDonnees } from '../../api.js';
 import { Chargement } from '../commun.js';
 import { Colonne } from './Colonne.js';
@@ -8,6 +9,7 @@ import { EnTete } from './EnTete.js';
 import { Frise } from './Frise.js';
 import { Maintenant } from './Maintenant.js';
 import { Bandeau } from './relances/Bandeau.js';
+import { Sequence } from './relances/Sequence.js';
 
 export function Secretaire() {
   const { donnees: j, erreur, relire } = useDonnees<Journee>('/api/journee');
@@ -23,7 +25,13 @@ export function Secretaire() {
   }, [relire]);
 
   const [liste, setListe] = useState(false);
-  const courante = j?.mode === 'bloc' ? j.courant?.tache?.id : undefined;
+  const [sequence, setSequence] = useState<{
+    actions: ActionPreparee[];
+    reportsJours: number[];
+  } | null>(null);
+  const [tour, setTour] = useState(0);
+  // While a sequence is open, even hidden, the shortcuts act on nothing behind it.
+  const courante = j?.mode === 'bloc' && !sequence ? j.courant?.tache?.id : undefined;
   const { fait, reporter } = actions;
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
@@ -53,8 +61,8 @@ export function Secretaire() {
             finPlage={j.courant?.fin ?? null}
             ouverte={liste}
             basculer={() => setListe((o) => !o)}
-            ouvrir={() => {}}
-            tour={0}
+            ouvrir={(a, reportsJours) => setSequence({ actions: a, reportsJours })}
+            tour={tour}
             apresEcriture={relire}
           />
           {/* The open list takes the place of « Maintenant », except around a meeting. */}
@@ -64,6 +72,17 @@ export function Secretaire() {
         </div>
         <Colonne j={j} actions={actions} />
       </div>
+      {sequence && (
+        <Sequence
+          {...sequence}
+          masquee={j.mode === 'rdv' || j.mode === 'fin'}
+          fermer={() => {
+            setSequence(null);
+            setTour((t) => t + 1);
+            relire();
+          }}
+        />
+      )}
     </div>
   );
 }
