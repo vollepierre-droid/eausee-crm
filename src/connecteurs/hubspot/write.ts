@@ -44,6 +44,7 @@ export type Operation =
       echeance: string;
       entrepriseId?: string | undefined;
       contactId?: string | undefined;
+      opportuniteId?: string | undefined;
     };
 export type Resultat = { simulation: true } | { simulation: false; id: string };
 export type Contexte = {
@@ -57,7 +58,7 @@ export type Contexte = {
 export class ErreurDemande extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 = 400,
+    readonly status: 400 | 404 | 409 = 400,
   ) {
     super(message);
   }
@@ -291,6 +292,9 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
       const contact = operation.contactId
         ? await connue(db, s.contacts, operation.contactId)
         : null;
+      const affaire = operation.opportuniteId
+        ? await connue(db, s.opportunites, operation.opportuniteId)
+        : null;
       if (!ctx.reel) return { simulation: true };
       const envoi = {
         hs_task_subject: titre,
@@ -308,11 +312,13 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
           ...mapTache(reponse(o, envoi)),
           entrepriseId: entreprise?.id ?? null,
           contactId: contact?.id ?? null,
+          opportuniteId: affaire?.id ?? null,
         }),
       );
       try {
         if (entreprise) await associer('tasks', o.id, 'companies', entreprise.sourceId);
         if (contact) await associer('tasks', o.id, 'contacts', contact.sourceId);
+        if (affaire) await associer('tasks', o.id, 'deals', affaire.sourceId);
       } catch (error) {
         const cause = error instanceof Error ? error.message : String(error);
         throw new Error(`Tâche créée mais non rattachée. ${cause}`, { cause: error });

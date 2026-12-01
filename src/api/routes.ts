@@ -114,21 +114,19 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     ecritures: await ecrituresReelles(db, config),
     domaines: await domainesConnus(db, config.domaines),
   });
-  const ecrire = async (operation: Operation) => {
+  const contexte = async () => {
     if (!deps.hubspot)
       throw Object.assign(new Error('HubSpot n’est pas connecté.'), { statusCode: 503 });
     const { reelles } = await ecrituresReelles(db, config);
-    return executer(
-      {
-        db,
-        client: deps.hubspot,
-        reel: reelles,
-        baseLegale: config.hubspot.baseLegale,
-        proprietaire: config.hubspot.proprietaire,
-      },
-      operation,
-    );
+    return {
+      db,
+      client: deps.hubspot,
+      reel: reelles,
+      baseLegale: config.hubspot.baseLegale,
+      proprietaire: config.hubspot.proprietaire,
+    };
   };
+  const ecrire = async (operation: Operation) => executer(await contexte(), operation);
 
   app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
     const envoyer = (statut: number, message: string) =>
@@ -146,7 +144,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     return envoyer(500, 'Erreur interne.');
   });
 
-  registerRelances(app, deps);
+  registerRelances(app, deps, contexte);
 
   app.get('/api/organisations', async (request) => {
     const f = filtres.parse(request.query);
