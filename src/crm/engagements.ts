@@ -19,6 +19,7 @@ export async function engagementsDe(
   db: Db,
   e: {
     entrepriseId?: string;
+    entreprises?: Set<string>;
     contacts?: Set<string>;
     rendezVous?: Set<string>;
     taches?: Set<string>;
@@ -35,6 +36,7 @@ export async function engagementsDe(
     .filter(
       (x) =>
         (e.entrepriseId !== undefined && x.entrepriseId === e.entrepriseId) ||
+        e.entreprises?.has(x.entrepriseId ?? '') ||
         e.contacts?.has(x.contactId ?? '') ||
         e.rendezVous?.has(x.rendezVousId ?? '') ||
         e.taches?.has(x.tacheId ?? ''),

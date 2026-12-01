@@ -2,6 +2,8 @@ import { asc } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ErreurDemande } from '../connecteurs/hubspot/write.js';
+import { accueil } from '../crm/accueil.js';
+import { activites } from '../crm/activites.js';
 import {
   ficheContact,
   ficheEntreprise,
@@ -10,6 +12,8 @@ import {
   listeEntreprises,
   listeOpportunites,
 } from '../crm/fiches.js';
+import { rechercher } from '../crm/recherche.js';
+import { detailRendezVous, listeRendezVous } from '../crm/rendezvous.js';
 import { etapes } from '../db/schema.js';
 import { identifiant } from './identifiant.js';
 import type { ApiDeps } from './routes.js';
@@ -33,5 +37,16 @@ export function registerCrm(app: FastifyInstance, deps: ApiDeps): void {
       return r;
     });
   }
+  app.get('/api/crm/accueil', async () => accueil(db, deps.now()));
+  app.get('/api/recherche', async (request) =>
+    rechercher(db, recherche.parse(request.query).q ?? ''),
+  );
+  app.get('/api/activites', async () => activites(db, deps.now()));
+  app.get('/api/rendez-vous', async () => listeRendezVous(db, deps.now()));
+  app.get('/api/rendez-vous/:id', async (request) => {
+    const r = await detailRendezVous(db, identifiant(request.params), deps.now());
+    if (!r) throw new ErreurDemande('Fiche inconnue.', 404);
+    return r;
+  });
   app.get('/api/etapes', async () => db.select().from(etapes).orderBy(asc(etapes.ordre)));
 }

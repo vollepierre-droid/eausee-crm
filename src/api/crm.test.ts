@@ -229,3 +229,154 @@ describe('adresses inconnues', () => {
     expect(r.map((e: { id: string }) => e.id)).toEqual(['rdv', 'offre', 'signe']);
   });
 });
+
+async function monterSemaine() {
+  const m = await monterCrm();
+  const heure = (j: string) => ({
+    debut: new Date(`${j}T09:00:00Z`),
+    fin: new Date(`${j}T10:00:00Z`),
+  });
+  const [visite] = await m.db
+    .insert(s.rendezVous)
+    .values({ eventId: 'ev3', titre: 'Visite', lieu: 'Atelier Démo', ...heure('2026-12-03') })
+    .returning();
+  const [libre] = await m.db
+    .insert(s.rendezVous)
+    .values({ eventId: 'ev4', titre: 'Plus tard', ...heure('2026-12-12') })
+    .returning();
+  await m.db.insert(s.rendezVous).values([
+    { eventId: 'ev5', titre: 'Refusé', refuse: true, ...heure('2026-12-04') },
+    { eventId: 'ev6', titre: 'Trop ancien', ...heure('2026-10-01') },
+  ]);
+  await m.db.insert(s.rdvEntreprises).values({ rendezVousId: visite!.id, entrepriseId: m.cave });
+  await m.db.insert(s.rdvContacts).values({ rendezVousId: visite!.id, contactId: m.alix });
+  await m.db.insert(s.engagements).values([
+    { sens: 'nous', texte: 'Envoyer le plan', entrepriseId: m.cave },
+    { sens: 'eux', texte: 'Déjà fait', entrepriseId: m.cave, faitAt: maintenant },
+  ]);
+  return { ...m, visite: visite!.id, libre: libre!.id };
+}
+
+describe('accueil', () => {
+  it('donne les indicateurs', async () => {
+    const m = await monterSemaine();
+    const a = await m.get('/api/crm/accueil');
+    expect(a.indicateurs).toEqual({
+      ouvertes: 3,
+      montant: 1500,
+      pondere: 250,
+      rdvSept: 1,
+      prochainRdv: '2026-12-03T09:00:00.000Z',
+      retards: 1,
+    });
+    expect(titres(a.prochains)).toEqual(['Visite', 'Plus tard']);
+    expect(a.prochains[0].organisation).toBe('Cave Fictive');
+  });
+
+  it('suit les étapes ouvertes dans l’ordre, puis « Autres »', async () => {
+    const m = await monterSemaine();
+    const a = await m.get('/api/crm/accueil');
+    expect(a.frise).toEqual([
+      { id: 'rdv', label: 'Rendez-vous', nombre: 1, montant: 1000 },
+      { id: 'offre', label: 'Offre', nombre: 1, montant: 500 },
+      { id: 'autres', label: 'Autres', nombre: 1, montant: 0 },
+    ]);
+    expect(a.issues).toEqual({ gagnees: 1, perdues: 0 });
+  });
+
+  it('classe ce qui presse, une ligne par entreprise', async () => {
+    const m = await monterSemaine();
+    const a = await m.get('/api/crm/accueil');
+    expect(a.priorites).toMatchObject([
+      {
+        motif: 'retard',
+        texte: 'Rappeler',
+        date: '2026-11-20',
+        cible: { type: 'affaire', id: m.affaire, nom: 'Station', entrepriseId: m.cave },
+      },
+      { motif: 'sans_activite', cible: { id: m.orpheline } },
+    ]);
+  });
+});
+
+describe('recherche', () => {
+  it('attend deux caractères', async () => {
+    const m = await monterCrm();
+    expect(await m.get('/api/recherche?q=c')).toEqual([]);
+    expect(await m.get('/api/recherche')).toEqual([]);
+  });
+
+  it('ignore accents et casse, et trouve une adresse', async () => {
+    const m = await monterCrm();
+    await m.db.insert(s.entreprises).values({ nom: 'Étude Démo' });
+    await m.db.insert(s.contactEmails).values({ contactId: m.lou, email: 'autre@example.org' });
+    expect(noms(await m.get('/api/recherche?q=etude'))).toEqual(['Étude Démo']);
+    expect(await m.get('/api/recherche?q=alix%40')).toMatchObject([
+      { type: 'contact', id: m.alix, detail: 'Cave Fictive' },
+    ]);
+    expect(noms(await m.get('/api/recherche?q=autre%40'))).toEqual(['Lou Maquette']);
+  });
+
+  it('classe entreprises, contacts puis opportunités, huit au plus', async () => {
+    const m = await monterCrm();
+    await m.db.insert(s.opportunites).values({ titre: 'Bassin fictif', etape: 'rdv' });
+    const r = await m.get('/api/recherche?q=fict');
+    expect(r.map((x: { type: string }) => x.type)).toEqual(['entreprise', 'entreprise', 'affaire']);
+    await m.db
+      .insert(s.contacts)
+      .values(Array.from({ length: 9 }, (_, i) => ({ nom: `Fictif ${i}` })));
+    expect(await m.get('/api/recherche?q=fict')).toHaveLength(8);
+  });
+});
+
+describe('activités', () => {
+  it('range les tâches ouvertes par jour de Paris', async () => {
+    const m = await monterCrm();
+    const r = await m.get('/api/activites');
+    expect(titres(r.enRetard)).toEqual(['Rappeler']);
+    expect(titres(r.duJour)).toEqual(['Fournir']);
+    expect(titres(r.aVenir)).toEqual(['Écrire à Alix', 'Chiffrer']);
+  });
+});
+
+describe('rendez-vous', () => {
+  it('liste trente jours de part et d’autre, et dit ce qui est lié', async () => {
+    const m = await monterSemaine();
+    const r = await m.get('/api/rendez-vous');
+    expect(r.map((x: { titre: string; lie: boolean; compteRendu: boolean }) => x)).toMatchObject([
+      { titre: 'Point extension', lie: true, compteRendu: true },
+      { titre: 'Visite', lie: true, compteRendu: false },
+      { titre: 'Plus tard', lie: false },
+    ]);
+  });
+
+  it('prépare un rendez-vous', async () => {
+    const m = await monterSemaine();
+    const r = await m.get(`/api/rendez-vous/${m.visite}`);
+    expect(r).toMatchObject({
+      titre: 'Visite',
+      lieu: 'Atelier Démo',
+      lienVisio: null,
+      entreprises: [{ id: m.cave, nom: 'Cave Fictive' }],
+      contacts: [{ id: m.alix, nom: 'Alix Démo' }],
+      opportunites: [],
+      dernierEchange: { date: '2026-11-29', texte: 'À Alix' },
+    });
+    expect(r.engagements.map((e: { texte: string }) => e.texte)).toEqual(['Envoyer le plan']);
+  });
+
+  it.each(['00000000-0000-0000-0000-000000000000', 'abc'])('404 pour %s', async (id) => {
+    const m = await monterCrm();
+    const r = await m.app.inject({ url: `/api/rendez-vous/${id}`, headers });
+    expect(r.statusCode).toBe(404);
+  });
+
+  it('marque les rendez-vous liés dans l’agenda', async () => {
+    const m = await monterSemaine();
+    const r = await m.get('/api/agenda?du=2026-12-01&au=2026-12-13');
+    expect(r.rdv).toMatchObject([
+      { titre: 'Visite', lie: true },
+      { titre: 'Plus tard', lie: false },
+    ]);
+  });
+});

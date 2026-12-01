@@ -41,6 +41,7 @@ const rdv = (id: string, titre: string, debut: string, fin: string, journeeEntie
   fin,
   journeeEntiere,
   lieu: null,
+  lie: false,
 });
 const donnees: Semaine = {
   rdv: [
