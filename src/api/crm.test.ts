@@ -262,8 +262,9 @@ describe('accueil', () => {
   it('donne les indicateurs', async () => {
     const m = await monterSemaine();
     const a = await m.get('/api/crm/accueil');
-    expect(a.indicateurs).toEqual({
-      ouvertes: 3,
+    // « Orpheline » has no meeting: it is at the Radar, not in the pipeline.
+    expect(a.indicateurs).toMatchObject({
+      ouvertes: 2,
       montant: 1500,
       pondere: 250,
       rdvSept: 1,
@@ -280,7 +281,6 @@ describe('accueil', () => {
     expect(a.frise).toEqual([
       { id: 'rdv', label: 'Rendez-vous', nombre: 1, montant: 1000 },
       { id: 'offre', label: 'Offre', nombre: 1, montant: 500 },
-      { id: 'autres', label: 'Autres', nombre: 1, montant: 0 },
     ]);
     expect(a.issues).toEqual({ gagnees: 1, perdues: 0 });
   });
@@ -691,5 +691,97 @@ describe('profils, suivis et passages', () => {
       await passer(m, {});
       expect(await m.db.select().from(s.passages)).toMatchObject([{ auteurId: null }]);
     });
+  });
+});
+
+describe('Radar, ventes comptées et contributions', () => {
+  const profil = async (m: Awaited<ReturnType<typeof monterCrm>>, nom: string) =>
+    (await m.envoyer('POST', '/api/profils', { nom })).json() as { id: string };
+
+  it('compte les fiches au Radar sans doublon, par sous-étape', async () => {
+    const m = await monterCrm();
+    // Station, Orpheline (opportunities), Lou and the person without company (contacts).
+    let a = await m.get('/api/crm/accueil');
+    expect(a.radar.total).toBe(4);
+    expect(a.radar.sousEtapes).toEqual([
+      { id: 'a_enrichir', label: 'À enrichir', nombre: 4 },
+      { id: 'pret', label: 'Prêts à contacter', nombre: 0 },
+      { id: 'contacte', label: 'Contactés', nombre: 0 },
+      { id: 'repondu', label: 'Ont répondu', nombre: 0 },
+    ]);
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.affaire}`, { etapeRadar: 'repondu' });
+    a = await m.get('/api/crm/accueil');
+    expect(a.radar.sousEtapes.map((e: { nombre: number }) => e.nombre)).toEqual([3, 0, 0, 1]);
+    // A meeting tied to « Station » takes it out of the Radar.
+    const [rdv] = await m.db
+      .insert(s.rendezVous)
+      .values({ eventId: 'evs', titre: 'Premier', debut: maintenant, fin: maintenant })
+      .returning();
+    await m.db.insert(s.rdvAffaires).values({ rendezVousId: rdv!.id, opportuniteId: m.affaire });
+    a = await m.get('/api/crm/accueil');
+    expect(a.radar.total).toBe(3);
+    expect(a.indicateurs.ouvertes).toBe(2);
+  });
+
+  it('compte une vente apportée seule, gérée seule ou les deux, une fois', async () => {
+    const m = await monterCrm();
+    const p = await profil(m, 'Profil Un');
+    const q = await profil(m, 'Profil Deux');
+    const gagnee = async (titre: string) =>
+      (
+        await m.db
+          .insert(s.opportunites)
+          .values({ titre, etape: 'signe', clos: 'gagne' })
+          .returning()
+      )[0]!.id;
+    const [a1, a2, a3, a4] = [
+      await gagnee('Apportée'),
+      await gagnee('Gérée'),
+      await gagnee('Les deux'),
+      await gagnee('Autre'),
+    ];
+    const poser = (id: string, c: object) => m.envoyer('PUT', `/api/suivis/affaire/${id}`, c);
+    await poser(a1!, { apporteurId: p.id });
+    await poser(a2!, { gestionnaireId: p.id });
+    await poser(a3!, { apporteurId: p.id, gestionnaireId: p.id });
+    await poser(a4!, { apporteurId: q.id, gestionnaireId: q.id });
+    const lire = (query: string) => m.get(`/api/crm/accueil${query}`);
+    // « Ancienne » (won, no attribution) is never counted.
+    expect((await lire(`?profil=${p.id}`)).indicateurs.ventesComptees).toEqual({
+      comptees: 3,
+      objectif: null,
+    });
+    expect((await lire(`?profil=${q.id}`)).indicateurs.ventesComptees.comptees).toBe(1);
+    expect((await lire('')).indicateurs.ventesComptees).toBeNull();
+    expect((await m.app.inject({ url: '/api/crm/accueil?profil=abc', headers })).statusCode).toBe(
+      400,
+    );
+  });
+
+  it('donne l’objectif de la configuration', async () => {
+    const m = await monterCrm({ objectif: 10 });
+    const p = await profil(m, 'Profil Un');
+    expect((await m.get(`/api/crm/accueil?profil=${p.id}`)).indicateurs.ventesComptees).toEqual({
+      comptees: 0,
+      objectif: 10,
+    });
+  });
+
+  it('totalise par profil actif, y compris à zéro', async () => {
+    const m = await monterCrm();
+    const p = await profil(m, 'Profil Un');
+    await profil(m, 'Profil Deux');
+    await m.envoyer('PUT', `/api/suivis/contact/${m.alix}`, { apporteurId: p.id });
+    await m.envoyer('PUT', `/api/suivis/affaire/${m.extension}`, { gestionnaireId: p.id });
+    await m.db
+      .insert(s.passages)
+      .values({ opportuniteId: m.extension, etape: 'offre', auteurId: p.id });
+    const c = await m.get('/api/contributions');
+    expect(c.map((x: { profil: { nom: string } }) => x.profil.nom)).toEqual([
+      'Profil Deux',
+      'Profil Un',
+    ]);
+    expect(c[0]).toMatchObject({ apportees: 0, gerees: 0, ventes: 0, passages: 0 });
+    expect(c[1]).toMatchObject({ apportees: 1, gerees: 1, ventes: 0, passages: 1 });
   });
 });

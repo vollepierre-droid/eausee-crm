@@ -13,14 +13,18 @@ afterEach(async () => {
 export const headers = { host: 'localhost:4600' };
 export const maintenant = new Date('2026-12-01T12:00:00Z');
 
-export async function monter(opts: { jeton?: boolean; reel?: boolean } = {}) {
+export async function monter(opts: { jeton?: boolean; reel?: boolean; objectif?: number } = {}) {
   const base = await createTestDb();
   const { db } = base;
   const faux = fauxHubspot({ objets: { companies: [{ id: '1', properties: {} }] } });
   const jeton = opts.jeton ?? true;
   const synchro = { maintenant: vi.fn(async () => {}), arreter: () => {} };
   const app = buildApp({
-    config: loadConfig({ DATABASE_URL: 'x', REAL_WRITES: opts.reel ? 'on' : 'off' }),
+    config: loadConfig({
+      DATABASE_URL: 'x',
+      REAL_WRITES: opts.reel ? 'on' : 'off',
+      OBJECTIF_VENTES: opts.objectif ? String(opts.objectif) : '',
+    }),
     db,
     hubspot: jeton
       ? createHubspotClient('change-me', { fetch: faux.fetch, sleep: async () => {} })

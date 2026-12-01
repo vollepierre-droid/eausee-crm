@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ErreurDemande } from '../connecteurs/hubspot/write.js';
 import { accueil } from '../crm/accueil.js';
+import { contributions } from '../crm/contributions.js';
 import { activites } from '../crm/activites.js';
 import { doublonsPossibles, entreprisePourAdresse } from '../crm/existants.js';
 import {
@@ -54,7 +55,13 @@ export function registerCrm(app: FastifyInstance, deps: ApiDeps): void {
       return r;
     });
   }
-  app.get('/api/crm/accueil', async () => accueil(db, deps.now()));
+  app.get('/api/crm/accueil', async (request) =>
+    accueil(db, deps.now(), {
+      profil: z.object({ profil: uuid.optional() }).parse(request.query).profil,
+      objectif: deps.config.objectifVentes,
+    }),
+  );
+  app.get('/api/contributions', async () => contributions(db));
   app.get('/api/recherche', async (request) =>
     rechercher(db, recherche.parse(request.query).q ?? ''),
   );

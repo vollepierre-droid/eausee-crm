@@ -1,6 +1,9 @@
 import type { Db } from '../db/index.js';
 import { instantParis, minutesParis, plusJours } from '../planification/temps.js';
 import { totaux } from './cycle.js';
+import { suiviAffaire, fichesAuRadar } from './fiches.js';
+import { SOUS_ETAPES } from './radar.js';
+import { venteComptee } from './attribution.js';
 import { rendezVousEntre } from './journee.js';
 import { charger, ligne, type Tables } from './lectures.js';
 import { priorites, type Cible, type Priorite } from './priorites.js';
@@ -14,7 +17,10 @@ export type Accueil = {
     rdvSept: number;
     prochainRdv: string | null;
     retards: number;
+    // Null without a current profile.
+    ventesComptees: { comptees: number; objectif: number | null } | null;
   };
+  radar: { total: number; sousEtapes: { id: string; label: string; nombre: number }[] };
   frise: { id: string; label: string; nombre: number; montant: number }[];
   issues: { gagnees: number; perdues: number };
   priorites: Priorite[];
@@ -37,7 +43,11 @@ function cibleDe(t: Tables, x: Tables['taches'][number]): Cible | null {
   return e ? { type: 'entreprise', id: e.id, nom: e.nom, entrepriseId: e.id } : null;
 }
 
-export async function accueil(db: Db, maintenant: Date): Promise<Accueil> {
+export async function accueil(
+  db: Db,
+  maintenant: Date,
+  opts: { profil?: string | undefined; objectif?: number | null } = {},
+): Promise<Accueil> {
   const t = await charger(db);
   const jour = jourParis(maintenant);
   const dans7 = instantParis(plusJours(jour, 7), minutesParis(maintenant));
@@ -45,8 +55,10 @@ export async function accueil(db: Db, maintenant: Date): Promise<Accueil> {
     await rendezVousEntre(db, maintenant, instantParis(plusJours(jour, 62), 0))
   ).filter((r) => r.debut >= maintenant);
 
+  const radar = fichesAuRadar(t);
   const suivies = t.affaires.filter((a) => !a.horsPipeline);
-  const ouvertes = suivies.filter((a) => a.clos === null);
+  // What is waiting for a first meeting is at the Radar, not in the pipeline.
+  const ouvertes = suivies.filter((a) => a.clos === null && !radar.affaires.has(a.id));
   const ouvertesEtapes = t.etapes.filter((e) => !e.clos);
   const connues = new Set(ouvertesEtapes.map((e) => e.id));
   const caseDe = (id: string, label: string, liste: typeof ouvertes) => ({
@@ -79,7 +91,23 @@ export async function accueil(db: Db, maintenant: Date): Promise<Accueil> {
   const noms = new Map(t.entreprises.map((e) => [e.id, e.nom]));
   const lignes = t.entreprises.map((e) => ligne(t, e, maintenant));
 
-  const total = totaux(t.affaires, t.etapes);
+  const total = totaux(
+    t.affaires.filter((a) => !radar.affaires.has(a.id)),
+    t.etapes,
+  );
+  const comptees = opts.profil
+    ? suivies.filter((o) => {
+        const v = suiviAffaire(t, o);
+        return venteComptee(
+          {
+            clos: o.clos,
+            apporteur: v.apporteur?.id ?? null,
+            gestionnaire: v.gestionnaire?.id ?? null,
+          },
+          opts.profil!,
+        );
+      }).length
+    : null;
 
   return {
     indicateurs: {
@@ -90,6 +118,14 @@ export async function accueil(db: Db, maintenant: Date): Promise<Accueil> {
       prochainRdv: aVenir[0]?.debut.toISOString() ?? null,
       retards: t.taches.filter((x) => !x.faitAt && x.echeance && jourParis(x.echeance) < jour)
         .length,
+      ventesComptees: comptees === null ? null : { comptees, objectif: opts.objectif ?? null },
+    },
+    radar: {
+      total: radar.fiches.length,
+      sousEtapes: SOUS_ETAPES.map((e) => ({
+        ...e,
+        nombre: radar.fiches.filter((f) => f.etape === e.id).length,
+      })),
     },
     frise,
     issues: {
@@ -99,8 +135,8 @@ export async function accueil(db: Db, maintenant: Date): Promise<Accueil> {
     priorites: priorites({
       retards: datees.filter((x) => x.date < jour),
       duJour: datees.filter((x) => x.date === jour),
-      sansActivite: ouvertes
-        .filter((a) => !occupees.has(a.id))
+      sansActivite: suivies
+        .filter((a) => a.clos === null && !occupees.has(a.id))
         .map((a) => ({
           cible: { type: 'affaire', id: a.id, nom: a.titre, entrepriseId: a.entrepriseId },
           montant: a.montant,

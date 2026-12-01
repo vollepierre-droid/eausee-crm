@@ -13,9 +13,16 @@ import {
   type Prochaine,
   type Tables,
 } from './lectures.js';
-import { auRadar } from './radar.js';
+import { auRadar, etapeRadarDe, type EtapeRadar } from './radar.js';
 import { jourParis, prochaineAction } from './regles.js';
-import { prioriteDe, rendezVousLies, suiviVue, type Priorite, type SuiviVue } from './suivis.js';
+import {
+  prioriteDe,
+  rendezVousLies,
+  suiviVue,
+  type Priorite,
+  type SuiviVue,
+  type TypeFiche,
+} from './suivis.js';
 import { vueTache, type Base, type TacheVue } from './taches.js';
 
 export type Ref = { id: string; nom: string };
@@ -500,4 +507,57 @@ export async function ficheOpportunite(
       prochaineEtape: o.prochaineEtape,
     },
   };
+}
+
+// Everything at the Radar, counted once: a company or a person already shown through one of
+// its opportunities is not counted again.
+export function fichesAuRadar(t: Tables) {
+  const a = annuaire(t);
+  const rv = rendezVousLies(t);
+  const affaires = t.affaires.filter((o) => radarAffaire(t, a, o, rv));
+  const entreprises = t.entreprises.filter((e) => {
+    const x = autour(t, e.id);
+    return x.affaires.length === 0 && radarEntreprise(t, e.id, rv, x);
+  });
+  const dites = new Set(entreprises.map((e) => e.id));
+  const contacts = t.contacts.filter(
+    (c) =>
+      radarContact(t, c, rv) &&
+      affairesDuContact(t, c.id).length === 0 &&
+      !entreprisesDuContact(t, a, c).some((x) => dites.has(x.id)),
+  );
+  const etape = (type: TypeFiche, id: string): EtapeRadar =>
+    etapeRadarDe(t.suivis.find((x) => x.cible === type && x.cibleId === id)?.etapeRadar ?? null);
+  return {
+    affaires: new Set(affaires.map((o) => o.id)),
+    fiches: [
+      ...affaires.map((o) => ({
+        type: 'affaire' as const,
+        id: o.id,
+        etape: etape('affaire', o.id),
+      })),
+      ...entreprises.map((e) => ({
+        type: 'entreprise' as const,
+        id: e.id,
+        etape: etape('entreprise', e.id),
+      })),
+      ...contacts.map((c) => ({
+        type: 'contact' as const,
+        id: c.id,
+        etape: etape('contact', c.id),
+      })),
+    ],
+  };
+}
+
+// Who brought and who manages an opportunity, the brought-by inherited when not set on it.
+export function suiviAffaire(t: Tables, o: Opportunite): SuiviVue {
+  const a = annuaire(t);
+  return suiviVue(t, {
+    type: 'affaire',
+    id: o.id,
+    contact: contactsDeAffaire(t, a, o)[0]?.id ?? null,
+    entreprise: entreprisesDeAffaire(t, a, o)[0]?.id ?? null,
+    auRadar: false,
+  });
 }

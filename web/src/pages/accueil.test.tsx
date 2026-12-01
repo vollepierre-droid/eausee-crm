@@ -19,7 +19,9 @@ const donnees: Donnees = {
     rdvSept: 2,
     prochainRdv: '2026-12-03T09:00:00.000Z',
     retards: 4,
+    ventesComptees: null,
   },
+  radar: { total: 0, sousEtapes: [] },
   frise: [{ id: 'rdv', label: 'Rendez-vous', nombre: 3, montant: 4000 }],
   issues: { gagnees: 1, perdues: 0 },
   priorites: [
