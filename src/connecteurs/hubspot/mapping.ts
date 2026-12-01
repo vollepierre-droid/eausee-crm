@@ -47,6 +47,7 @@ export const PROPRIETES = {
     'hs_timestamp',
     'hs_task_status',
     'hs_task_completion_date',
+    'hubspot_owner_id',
   ],
   notes: ['hs_note_body', 'hs_timestamp'],
   calls: ['hs_call_title', 'hs_call_body', 'hs_timestamp'],
@@ -215,6 +216,7 @@ export function mapTache(o: HsObject): Valeurs<typeof taches.$inferInsert> {
   champ('titre', 'hs_task_subject', (v) => texte(v) ?? nomDeRepli('tache', o));
   champ('notes', 'hs_task_body', sansBalises);
   champ('echeance', 'hs_timestamp', instant);
+  champ('proprietaire', 'hubspot_owner_id', texte);
   champ('priorite', 'hs_task_priority', (v) => PRIORITES[v as keyof typeof PRIORITES] ?? null);
   const p = o.properties;
   if ('hs_task_type' in p) {

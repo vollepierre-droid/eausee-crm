@@ -162,6 +162,12 @@ describe('tâche, historique, étapes', () => {
       mapTache(o({ hs_task_status: 'NOT_STARTED', hs_task_completion_date: date })).faitAt,
     ).toBeNull();
   });
+  it('lit le propriétaire d’une tâche, le vide, et ignore son absence', () => {
+    expect(mapTache(o({ hubspot_owner_id: '42' })).proprietaire).toBe('42');
+    expect(mapTache(o({ hubspot_owner_id: '' })).proprietaire).toBeNull();
+    expect(mapTache(o({}))).not.toHaveProperty('proprietaire');
+    expect(PROPRIETES.tasks).toContain('hubspot_owner_id');
+  });
   it('retire les balises des notes', () => {
     const r = mapActivite(
       'notes',
