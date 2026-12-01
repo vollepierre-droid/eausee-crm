@@ -960,3 +960,56 @@ h3 {
   background: var(--vert-fond);
   color: var(--vert-texte);
 }
+
+/* The four linked kinds of records. */
+.objets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 8px;
+}
+.objets a {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--brume);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--marine);
+  font: 800 14px var(--titre);
+}
+.objets a + a {
+  position: relative;
+  margin-left: 24px;
+}
+.objets a + a::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  width: 24px;
+  height: 2px;
+  background: var(--brume);
+}
+.objets a[aria-current] {
+  border-color: var(--vert);
+  background: var(--vert-fond);
+}
+.nombre {
+  color: var(--ardoise);
+  font-weight: 700;
+}
+tr.ouvrable {
+  cursor: pointer;
+}
+tr.ouvrable:hover,
+tr.ouvrable:focus-visible {
+  background: var(--vert-fond);
+}
+.activite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}

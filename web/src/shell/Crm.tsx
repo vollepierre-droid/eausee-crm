@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Agenda } from '../pages/agenda/Agenda.js';
 import { Panneau } from '../pages/fiche/Panneau.js';
-import { Organisations } from '../pages/Organisations.js';
+import { Activites } from '../pages/listes/Activites.js';
+import { Contacts } from '../pages/listes/Contacts.js';
+import { Entreprises } from '../pages/listes/Entreprises.js';
+import { Opportunites } from '../pages/listes/Opportunites.js';
+import { Selecteur } from '../pages/listes/Table.js';
 import { Pipeline } from '../pages/Pipeline.js';
 import { adresse, VUE_DE, type Route, type Vue } from '../route.js';
 
@@ -44,10 +48,11 @@ export function Crm({
       </div>
       {vue === 'cycle' && <Pipeline />}
       {(vue === 'agenda' || vue === 'rendez-vous') && <Agenda />}
-      {(vue === 'entreprises' ||
-        vue === 'contacts' ||
-        vue === 'opportunites' ||
-        vue === 'activites') && <Organisations domaines={domaines} />}
+      {RUBRIQUES[1]!.vues.includes(vue) && <Selecteur courante={vue} />}
+      {vue === 'entreprises' && <Entreprises domaines={domaines} />}
+      {vue === 'contacts' && <Contacts />}
+      {vue === 'opportunites' && <Opportunites />}
+      {vue === 'activites' && <Activites />}
       {fiche && (
         <Panneau
           key={`${fiche.type}-${fiche.id}`}

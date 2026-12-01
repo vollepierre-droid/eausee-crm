@@ -21,7 +21,13 @@ afterEach(() => {
 // Another section than the default one: its own loading errors would be extra alerts.
 const avec = (etat: unknown = etatSain) => {
   location.hash = '#/organisations';
-  return simulerApi({ 'GET /api/etat': etat, 'GET /api/organisations': [] });
+  return simulerApi({
+    'GET /api/etat': etat,
+    'GET /api/entreprises': [],
+    'GET /api/contacts': [],
+    'GET /api/opportunites': [],
+    'GET /api/activites': { enRetard: [], duJour: [], aVenir: [] },
+  });
 };
 
 describe('coquille', () => {
