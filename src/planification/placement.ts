@@ -43,6 +43,25 @@ export function retirer(libres: Plage[], occupees: Plage[]): Plage[] {
   );
 }
 
+// Working ranges left once the day's fixed commitments are taken out; none off working days.
+function plagesLibres(jour: string, rdv: Plage[], reglage: Reglage, prises: Plage[]): Plage[] {
+  if (!estOuvre(jour)) return [];
+  return retirer(
+    // Copies: placing shortens these ranges, and the settings are shared by every computation.
+    reglage.plages.map((p) => ({ ...p })),
+    [
+      ...prises,
+      ...reglage.protegees,
+      reglage.pause,
+      reglage.bilan,
+      ...rdv.map((r) => ({ debut: r.debut, fin: r.fin + reglage.margeApresRdv })),
+    ],
+  );
+}
+
+export const tempsLibre = (jour: string, rdv: Plage[], reglage: Reglage) =>
+  plagesLibres(jour, rdv, reglage, []).reduce((total, p) => total + p.fin - p.debut, 0);
+
 export function planifier(e: {
   jour: string;
   depuis: Minutes;
@@ -54,20 +73,7 @@ export function planifier(e: {
   const { reglage } = e;
   const deja = new Set(e.figes.map((b) => b.tacheId));
   const aPlacer = e.elements.filter((x) => !deja.has(x.id)).sort(comparer(e.jour));
-  const libres = estOuvre(e.jour)
-    ? // Copies: placing shortens these ranges, and the settings are shared by every computation.
-      retirer(
-        reglage.plages.map((p) => ({ ...p })),
-        [
-          { debut: 0, fin: e.depuis },
-          ...reglage.protegees,
-          reglage.pause,
-          reglage.bilan,
-          ...e.rdv.map((r) => ({ debut: r.debut, fin: r.fin + reglage.margeApresRdv })),
-          ...e.figes,
-        ],
-      )
-    : [];
+  const libres = plagesLibres(e.jour, e.rdv, reglage, [{ debut: 0, fin: e.depuis }, ...e.figes]);
   const blocs: Bloc[] = [...e.figes];
   const nonPlaces: Element[] = [];
   for (const element of aPlacer) {
