@@ -176,11 +176,21 @@ const dernierPasse = (activites: Activite[], maintenant: Date) =>
 
 type RendezVousLies = ReturnType<typeof rendezVousLies>;
 
+// A deal past the first open stage is in the pipeline, with or without a meeting the calendar
+// still holds: the calendar only reaches back a few days.
+function avancee(t: Tables, o: Opportunite) {
+  const ouvertes = t.etapes.filter((e) => !e.clos);
+  const premiere = Math.min(...ouvertes.map((e) => e.ordre));
+  const sienne = ouvertes.find((e) => e.id === o.etape);
+  return sienne !== undefined && sienne.ordre > premiere;
+}
+
 function radarAffaire(t: Tables, a: Annuaire, o: Opportunite, rv: RendezVousLies) {
   return auRadar({
     clos: o.clos,
     horsPipeline: o.horsPipeline,
     aRendezVous:
+      avancee(t, o) ||
       rv.affaires.has(o.id) ||
       entreprisesDeAffaire(t, a, o).some((x) => rv.entreprises.has(x.id)) ||
       contactsDeAffaire(t, a, o).some((x) => rv.contacts.has(x.id)),

@@ -95,10 +95,10 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
 
     // name, title, stage, outcome
     const affaires = [
-      ['Camping des Tests', 'Seconde unité', 'qualif', null],
+      ['Camping des Tests', 'Seconde unité', 'contact', null],
       ['Domaine des Exemples', 'Station pour le lavage de chai', 'visite', null],
       ['Domaine des Exemples', 'Extension du chai', 'prop', null],
-      ['Conserverie Modèle', 'Eaux de process', 'prop', null],
+      ['Conserverie Modèle', 'Eaux de process', 'contact', null],
       ['Lavage Modèle', 'Extension', 'nego', null],
       ['Lavage Modèle', 'Contrat annuel', 'prop', 'perdu'],
       ['Cave Pilote Fictive', 'Station pilote', 'signe', 'gagne'],
@@ -142,7 +142,7 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
       entrepriseId: de('Commune Essai').e,
       contactId: de('Commune Essai').c,
       titre: 'Étude préalable',
-      etape: 'qualif',
+      etape: 'contact',
       montant: 1000,
       derniereActivite: a(-40, 10),
     });

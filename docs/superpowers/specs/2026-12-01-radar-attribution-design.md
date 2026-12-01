@@ -56,8 +56,10 @@ synchronisation miroir (étape 4).
 
 ## 5. Règles
 
-- **Au Radar** : une opportunité ouverte du pipeline sans rendez-vous lié à elle, à son
-  entreprise ou à son contact ; une entreprise ou un contact sans rendez-vous ni
+- **Au Radar** : une opportunité ouverte du pipeline, à la première étape ou d'étape
+  inconnue, sans rendez-vous lié à elle, à son entreprise ou à son contact (une
+  opportunité au-delà de la première étape est au pipeline, décision du 1er décembre 2026,
+  car l'agenda ne remonte que de quelques jours) ; une entreprise ou un contact sans rendez-vous ni
   opportunité gagnée. Le reste est au pipeline ou sans position.
 - **Étiquette** : sans valeur, une fiche au Radar est « À enrichir ».
 - **Hérité** : l'apporteur d'une opportunité est le sien, à défaut celui de son contact,

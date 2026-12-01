@@ -702,6 +702,29 @@ describe('profils, suivis et passages', () => {
   });
 });
 
+describe('Radar : une affaire avancée reste au pipeline', () => {
+  it('ne met pas au Radar une opportunité au-delà de la première étape, même sans rendez-vous', async () => {
+    const m = await monterCrm();
+    await m.db.insert(s.opportunites).values({ titre: 'Avancée', etape: 'offre', montant: 700 });
+    const a = await m.get('/api/crm/accueil');
+    expect(a.radar.fiches.map((f: { nom: string }) => f.nom)).not.toContain('Avancée');
+    // « Extension » (500) and « Avancée » (700), both in the pipeline.
+    expect(a.indicateurs).toMatchObject({ ouvertes: 2, montant: 1200 });
+    const ligne = (await m.get('/api/opportunites')).find(
+      (o: { titre: string }) => o.titre === 'Avancée',
+    );
+    expect(ligne.auRadar).toBe(false);
+  });
+
+  it('garde au Radar une opportunité à la première étape, ou d’étape inconnue', async () => {
+    const m = await monterCrm();
+    const a = await m.get('/api/crm/accueil');
+    const noms = a.radar.fiches.map((f: { nom: string }) => f.nom);
+    expect(noms).toContain('Station');
+    expect(noms).toContain('Orpheline');
+  });
+});
+
 describe('Radar : cas limites', () => {
   const noms = async (m: Awaited<ReturnType<typeof monterCrm>>) =>
     (await m.get('/api/crm/accueil')).radar.fiches.map(
