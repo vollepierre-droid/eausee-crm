@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useDonnees } from './api.js';
+import { Agenda } from './pages/agenda/Agenda.js';
 import { Clients } from './pages/Clients.js';
 import { Fiche } from './pages/Fiche.js';
 import { Organisations } from './pages/Organisations.js';
 import { Pipeline } from './pages/Pipeline.js';
+import { Secretaire } from './pages/secretaire/Secretaire.js';
 import { Barre, SECTIONS, type Section } from './shell/Barre.js';
 import { Etat, type EtatApp } from './shell/Etat.js';
 
-const DEFAUT: Section = 'organisations';
+const DEFAUT: Section = 'secretaire';
 
 function lireRoute(): { section: Section; id: string | null } {
   const [, section, id] = location.hash.split('/');
@@ -35,7 +37,7 @@ export function App() {
   return (
     <>
       <Barre courante={section} />
-      <main>
+      <main className={section === 'secretaire' ? 'plein' : undefined}>
         {erreur && (
           <p className="bandeau erreur" role="alert">
             {erreur}
@@ -50,12 +52,8 @@ export function App() {
           ))}
         {section === 'clients' && <Clients />}
         {section === 'pipeline' && <Pipeline />}
-        {(section === 'secretaire' || section === 'agenda') && (
-          <section className="carte vide">
-            <h1>Bientôt</h1>
-            <p>Cette section arrive avec le prochain lot.</p>
-          </section>
-        )}
+        {section === 'secretaire' && <Secretaire />}
+        {section === 'agenda' && <Agenda />}
       </main>
     </>
   );

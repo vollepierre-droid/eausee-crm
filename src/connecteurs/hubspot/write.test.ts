@@ -42,9 +42,25 @@ async function monter() {
     { id: 'rdv', label: 'Rendez-vous', ordre: 0 },
     { id: 'gagnee', label: 'Gagnée', ordre: 1, clos: true, gagne: true },
   ]);
-  const faire = (op: Operation, reel = true, baseLegale: string | null = 'Base de test') =>
-    executer({ db, client, reel, baseLegale }, op);
-  return { db, faux, faire, entreprise: e!.id, contact: c!.id, affaire: a!.id };
+  const faire = (
+    op: Operation,
+    reel = true,
+    baseLegale: string | null = 'Base de test',
+    proprietaire: string | null = null,
+  ) => executer({ db, client, reel, baseLegale, proprietaire }, op);
+  faux
+    .objets('tasks')
+    .push({ id: '30', properties: { hs_task_subject: 'Rappeler', hs_task_status: 'NOT_STARTED' } });
+  const [t] = await db
+    .insert(s.taches)
+    .values({
+      ...hs,
+      sourceId: '30',
+      titre: 'Rappeler',
+      echeance: new Date('2026-12-01T09:00:00Z'),
+    })
+    .returning();
+  return { db, faux, faire, entreprise: e!.id, contact: c!.id, affaire: a!.id, tache: t!.id };
 }
 type M = Awaited<ReturnType<typeof monter>>;
 const societe = async (m: M) =>
@@ -251,6 +267,108 @@ describe('refus avant tout appel', () => {
   ])('%s', async (_cas, op, baseLegale) => {
     const m = await monter();
     await expect(m.faire(op(m), true, baseLegale)).rejects.toThrow();
+    expect(m.faux.appels).toHaveLength(0);
+  });
+});
+
+describe('tâches', () => {
+  const lire = async (m: M) =>
+    (await m.db.select().from(s.taches).where(eq(s.taches.id, m.tache)))[0]!;
+
+  it('termine une tâche', async () => {
+    const m = await monter();
+    await m.faire({ op: 'tache.terminer', id: m.tache });
+    expect(m.faux.appels[0]).toMatchObject({
+      method: 'PATCH',
+      path: '/crm/v3/objects/tasks/30',
+      body: { properties: { hs_task_status: 'COMPLETED' } },
+    });
+    expect((await lire(m)).faitAt).toBeInstanceOf(Date);
+    expect((await lire(m)).faitAt!.getFullYear()).toBeGreaterThan(2000);
+  });
+
+  it('change l’échéance', async () => {
+    const m = await monter();
+    await m.faire({ op: 'tache.planifier', id: m.tache, echeance: '2026-12-02T08:30:00.000Z' });
+    expect(m.faux.appels[0]!.body).toEqual({
+      properties: { hs_timestamp: '2026-12-02T08:30:00.000Z' },
+    });
+    expect((await lire(m)).echeance).toEqual(new Date('2026-12-02T08:30:00Z'));
+  });
+
+  it('attribue la tâche créée au propriétaire réglé', async () => {
+    const m = await monter();
+    const op: Operation = {
+      op: 'tache.creer',
+      titre: 'Préparer',
+      type: 'tache',
+      echeance: '2026-12-03T09:00:00.000Z',
+    };
+    await m.faire(op, true, null, '4242');
+    expect(m.faux.appels[0]!.body).toMatchObject({ properties: { hubspot_owner_id: '4242' } });
+    await m.faire(op);
+    expect(JSON.stringify(m.faux.appels[1]!.body)).not.toContain('hubspot_owner_id');
+  });
+
+  it('crée une tâche associée', async () => {
+    const m = await monter();
+    await m.faire({
+      op: 'tache.creer',
+      titre: ' Préparer ',
+      type: 'appel',
+      echeance: '2026-12-03T09:00:00.000Z',
+      entrepriseId: m.entreprise,
+      contactId: m.contact,
+    });
+    expect(m.faux.appels[0]!.body).toMatchObject({
+      properties: {
+        hs_task_subject: 'Préparer',
+        hs_task_type: 'CALL',
+        hs_task_status: 'NOT_STARTED',
+      },
+    });
+    expect(m.faux.appels.slice(1).map((a) => a.path)).toEqual([
+      '/crm/v4/objects/tasks/1001/associations/default/companies/1',
+      '/crm/v4/objects/tasks/1001/associations/default/contacts/10',
+    ]);
+    const cree = (await m.db.select().from(s.taches)).find((t) => t.sourceId === '1001');
+    expect(cree).toMatchObject({
+      titre: 'Préparer',
+      canal: 'appel',
+      entrepriseId: m.entreprise,
+      contactId: m.contact,
+    });
+  });
+
+  it('fermé : aucun appel', async () => {
+    const m = await monter();
+    expect(await m.faire({ op: 'tache.terminer', id: m.tache }, false)).toEqual({
+      simulation: true,
+    });
+    expect(m.faux.appels).toHaveLength(0);
+    expect((await lire(m)).faitAt).toBeNull();
+  });
+
+  it('laisse la tâche ouverte si HubSpot échoue', async () => {
+    const m = await monter();
+    m.faux.echouer('/crm', 500);
+    await expect(m.faire({ op: 'tache.terminer', id: m.tache })).rejects.toThrow();
+    expect((await lire(m)).faitAt).toBeNull();
+  });
+
+  it.each([
+    [{ op: 'tache.creer', titre: ' ', type: 'tache', echeance: '2026-12-03T09:00:00Z' }],
+    [{ op: 'tache.creer', titre: 'x', type: 'tache', echeance: 'demain' }],
+    [
+      {
+        op: 'tache.planifier',
+        id: '00000000-0000-0000-0000-000000000000',
+        echeance: '2026-12-03T09:00:00Z',
+      },
+    ],
+  ] as [Operation][])('refuse %j avant tout appel', async (op) => {
+    const m = await monter();
+    await expect(m.faire(op)).rejects.toThrow();
     expect(m.faux.appels).toHaveLength(0);
   });
 });

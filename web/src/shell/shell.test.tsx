@@ -10,12 +10,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
   location.hash = '';
 });
-const avec = (etat: unknown = etatSain) =>
-  simulerApi({ 'GET /api/etat': etat, 'GET /api/organisations': [] });
+// Another section than the default one: its own loading errors would be extra alerts.
+const avec = (etat: unknown = etatSain) => {
+  location.hash = '#/organisations';
+  return simulerApi({ 'GET /api/etat': etat, 'GET /api/organisations': [] });
+};
 
 describe('coquille', () => {
   it('affiche les cinq sections dans l’ordre, la courante marquée', async () => {
     avec();
+    location.hash = '';
     render(<App />);
     const liens = screen.getByRole('navigation', { name: 'Sections' }).querySelectorAll('a');
     expect([...liens].map((a) => a.textContent)).toEqual([
@@ -25,16 +29,49 @@ describe('coquille', () => {
       'Pipeline',
       'Agenda',
     ]);
-    expect(screen.getByRole('link', { name: 'Organisations' }).getAttribute('aria-current')).toBe(
-      'page',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Secrétaire de direction' }).getAttribute('aria-current'),
+    ).toBe('page');
   });
 
-  it.each(['#/secretaire', '#/agenda'])('%s annonce « Bientôt »', async (hash) => {
-    avec();
-    location.hash = hash;
+  it('propose de connecter Google et nomme chaque source', async () => {
+    avec({
+      ...etatSain,
+      sources: [
+        ...etatSain.sources,
+        {
+          source: 'google',
+          connecte: false,
+          etat: 'jamais',
+          dernierSucces: null,
+          message: 'Google Agenda n’est pas connecté.',
+        },
+      ],
+    });
     render(<App />);
-    expect(await screen.findByText('Bientôt')).toBeTruthy();
+    expect(
+      (await screen.findByRole('link', { name: 'Connecter Google' })).getAttribute('href'),
+    ).toBe('/api/google/connexion');
+  });
+
+  it('propose de reconnecter Google quand l’accès est retiré', async () => {
+    avec({
+      ...etatSain,
+      sources: [
+        {
+          source: 'google',
+          connecte: true,
+          etat: 'erreur',
+          dernierSucces: '2026-12-01T08:00:00.000Z',
+          message: 'Reconnectez Google : accès expiré ou retiré.',
+        },
+      ],
+    });
+    render(<App />);
+    const alerte = await screen.findByRole('alert');
+    expect(alerte.textContent).toContain('Google Agenda en erreur');
+    expect(alerte.textContent).toContain('01/12 09:00');
+    expect(screen.getByRole('link', { name: 'Reconnecter Google' })).toBeTruthy();
   });
 
   it('signale une source en erreur avec l’heure de Paris du dernier succès', async () => {
@@ -93,7 +130,7 @@ describe('coquille', () => {
     const api = avec();
     api.routes['PUT /api/reglages/ecritures'] = { serveur: true, reglage: true, reelles: true };
     render(<App />);
-    const case_ = await screen.findByRole('checkbox', { name: /Écritures dans HubSpot/ });
+    const case_ = await screen.findByRole('checkbox', { name: /Écritures réelles/ });
     expect((case_ as HTMLInputElement).checked).toBe(false);
     fireEvent.click(case_);
     await waitFor(() =>
@@ -108,7 +145,7 @@ describe('coquille', () => {
   it('bloque le réglage quand le serveur est fermé', async () => {
     avec({ ...etatSain, ecritures: { serveur: false, reglage: false, reelles: false } });
     render(<App />);
-    const case_ = await screen.findByRole('checkbox', { name: /Écritures dans HubSpot/ });
+    const case_ = await screen.findByRole('checkbox', { name: /Écritures réelles/ });
     expect((case_ as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText(/fermées par le serveur/)).toBeTruthy();
   });

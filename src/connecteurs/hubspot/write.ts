@@ -2,7 +2,14 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '../../db/index.js';
 import * as s from '../../db/schema.js';
 import type { HsObject, HubspotClient } from './client.js';
-import { mapActivite, mapAffaire, mapContact, mapEntreprise, nomDeRepli } from './mapping.js';
+import {
+  mapActivite,
+  mapAffaire,
+  mapContact,
+  mapEntreprise,
+  mapTache,
+  nomDeRepli,
+} from './mapping.js';
 import { enregistrer, remplacerAdresses, SOURCE } from './sync.js';
 
 export type ChampsFiche = {
@@ -27,9 +34,25 @@ export type Operation =
       champs: ChampsContact;
     }
   | { op: 'affaire.etape'; id: string; etape: string }
-  | { op: 'note.creer'; cible: CibleNote; texte: string };
+  | { op: 'note.creer'; cible: CibleNote; texte: string }
+  | { op: 'tache.terminer'; id: string }
+  | { op: 'tache.planifier'; id: string; echeance: string }
+  | {
+      op: 'tache.creer';
+      titre: string;
+      type: 'appel' | 'email' | 'tache';
+      echeance: string;
+      entrepriseId?: string | undefined;
+      contactId?: string | undefined;
+    };
 export type Resultat = { simulation: true } | { simulation: false; id: string };
-export type Contexte = { db: Db; client: HubspotClient; reel: boolean; baseLegale: string | null };
+export type Contexte = {
+  db: Db;
+  client: HubspotClient;
+  reel: boolean;
+  baseLegale: string | null;
+  proprietaire?: string | null;
+};
 
 export class ErreurDemande extends Error {
   constructor(
@@ -69,7 +92,8 @@ const reponse = (o: HsObject, envoyees: Record<string, string>): HsObject => ({
   ),
 });
 
-type TableCible = typeof s.entreprises | typeof s.contacts | typeof s.opportunites;
+type TableCible =
+  typeof s.entreprises | typeof s.contacts | typeof s.opportunites | typeof s.taches;
 const CIBLES = {
   entreprise: { table: s.entreprises, hs: 'companies', colonne: 'entrepriseId' },
   contact: { table: s.contacts, hs: 'contacts', colonne: 'contactId' },
@@ -90,6 +114,14 @@ async function connue(db: Db, table: TableCible, id: string) {
 
 const echapper = (t: string) =>
   t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
+
+const TYPES_HUBSPOT = { appel: 'CALL', email: 'EMAIL', tache: 'TODO' } as const;
+
+function date(texte: string): string {
+  const d = new Date(texte);
+  if (Number.isNaN(d.getTime())) throw new ErreurDemande('Date invalide.');
+  return d.toISOString();
+}
 
 export async function executer(ctx: Contexte, operation: Operation): Promise<Resultat> {
   const { db, client } = ctx;
@@ -223,6 +255,68 @@ export async function executer(ctx: Contexte, operation: Operation): Promise<Res
           [regle.colonne]: cible.id,
         }),
       );
+      return { simulation: false, id: r.id };
+    }
+
+    case 'tache.terminer':
+    case 'tache.planifier': {
+      const tache = await connue(db, s.taches, operation.id);
+      const terminer = operation.op === 'tache.terminer';
+      const envoi: Record<string, string> = terminer
+        ? { hs_task_status: 'COMPLETED' }
+        : { hs_timestamp: date(operation.echeance) };
+      if (!ctx.reel) return { simulation: true };
+      const o = await client.request<HsObject>('PATCH', `/crm/v3/objects/tasks/${tache.sourceId}`, {
+        properties: envoi,
+      });
+      const faite = o.properties.hs_task_completion_date;
+      await db.transaction((tx) =>
+        enregistrer(tx, s.taches, {
+          sourceId: tache.sourceId,
+          ...(terminer
+            ? { faitAt: faite ? new Date(faite) : new Date() }
+            : { echeance: new Date(envoi.hs_timestamp!) }),
+        }),
+      );
+      return { simulation: false, id: tache.id };
+    }
+
+    case 'tache.creer': {
+      const titre = operation.titre.trim();
+      if (!titre) throw new ErreurDemande('Le sujet est vide.');
+      const echeance = date(operation.echeance);
+      const entreprise = operation.entrepriseId
+        ? await connue(db, s.entreprises, operation.entrepriseId)
+        : null;
+      const contact = operation.contactId
+        ? await connue(db, s.contacts, operation.contactId)
+        : null;
+      if (!ctx.reel) return { simulation: true };
+      const envoi = {
+        hs_task_subject: titre,
+        hs_task_type: TYPES_HUBSPOT[operation.type],
+        hs_timestamp: echeance,
+        hs_task_status: 'NOT_STARTED',
+        // Without an owner, the task is missing from the HubSpot task list of its author.
+        ...(ctx.proprietaire ? { hubspot_owner_id: ctx.proprietaire } : {}),
+      };
+      const o = await client.request<HsObject>('POST', '/crm/v3/objects/tasks', {
+        properties: envoi,
+      });
+      const r = await db.transaction((tx) =>
+        enregistrer(tx, s.taches, {
+          ...mapTache(reponse(o, envoi)),
+          entrepriseId: entreprise?.id ?? null,
+          contactId: contact?.id ?? null,
+        }),
+      );
+      try {
+        if (entreprise) await associer('tasks', o.id, 'companies', entreprise.sourceId);
+        if (contact) await associer('tasks', o.id, 'contacts', contact.sourceId);
+      } catch (error) {
+        const cause = error instanceof Error ? error.message : String(error);
+        throw new Error(`Tâche créée mais non rattachée. ${cause}`, { cause: error });
+      }
       return { simulation: false, id: r.id };
     }
   }

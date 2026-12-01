@@ -351,3 +351,243 @@ tr.choisie {
 .affaire .action.alerte {
   background: #fcecec;
 }
+main.plein {
+  max-width: none;
+  height: calc(100vh - 74px);
+  padding: 10px 16px;
+  gap: 8px;
+  overflow: hidden;
+}
+.secretaire {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sec-tete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px;
+}
+.sec-tete p {
+  margin: 0;
+  font-size: 16px;
+}
+.sec-heure {
+  font: 900 40px var(--titre);
+}
+.sec-reperes {
+  display: flex;
+  gap: 20px;
+  margin: 0;
+}
+.sec-reperes dt {
+  font: 900 22px var(--titre);
+}
+.sec-reperes dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ardoise);
+}
+.retard,
+.sec-reperes .retard dt {
+  color: var(--erreur-texte);
+}
+.sec-zones {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr) minmax(300px, 430px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+}
+.sec-zones > * {
+  min-height: 0;
+  overflow: auto;
+}
+.sec-frise {
+  display: flex;
+  flex-direction: column;
+}
+.sec-piste {
+  position: relative;
+  flex: 1;
+  min-height: 480px;
+  margin-top: 12px;
+}
+.sec-graduation {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--brume);
+  font: 12px var(--mono);
+  color: var(--ardoise);
+}
+.sec-bloc {
+  position: absolute;
+  left: 44px;
+  right: 0;
+  overflow: hidden;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.sec-bloc.rdv {
+  background: var(--marine);
+  color: #fff;
+}
+.sec-bloc.bloc {
+  background: #fff;
+  border: 1.5px solid var(--lien);
+  border-left-width: 5px;
+}
+.sec-bloc.plage {
+  background: var(--brume);
+}
+.sec-bloc.passe {
+  opacity: 0.45;
+}
+.sec-maintenant {
+  position: absolute;
+  left: 40px;
+  right: 0;
+  height: 3px;
+  background: var(--bleu);
+}
+.sec-centre {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sec-centre h1 {
+  font-size: 42px;
+}
+.sec-restant {
+  font: 900 56px var(--titre);
+  color: var(--lien);
+}
+.sec-contexte {
+  padding: 14px 18px;
+  border: 1px solid var(--brume);
+  border-radius: 16px;
+  background: var(--ecume);
+  font-size: 18px;
+}
+.sec-ensuite {
+  margin-top: auto;
+}
+.sec-colonne {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sec-colonne.attenue,
+.secretaire:has(.sec-colonne.attenue) .sec-frise {
+  opacity: 0.4;
+}
+.sec-relance {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--brume);
+  border-radius: 16px;
+}
+.gr {
+  padding: 12px;
+  overflow-x: auto;
+}
+.gr-grille {
+  display: grid;
+  gap: 4px;
+  min-width: 560px;
+}
+.gr-journee {
+  min-height: 28px;
+}
+.gr-heures,
+.gr-colonne {
+  position: relative;
+}
+.gr-heures span {
+  position: absolute;
+}
+.gr-colonne {
+  border-top: 1px solid var(--brume);
+  border-radius: 8px;
+  background: repeating-linear-gradient(
+    var(--ecume) 0,
+    var(--ecume) 71px,
+    var(--brume) 71px,
+    var(--brume) 72px
+  );
+}
+.gr-element {
+  position: absolute;
+  overflow: hidden;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+}
+.gr-element.rdv {
+  background: var(--marine);
+  color: #fff;
+}
+.gr-element.bloc {
+  background: #fff;
+  border: 1.5px solid var(--lien);
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 900px;
+  overflow: auto;
+}
+.actions-jour {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--brume);
+}
+.tache {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+}
+.tache[draggable='true'] {
+  cursor: grab;
+}
+.tache-texte {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.tache-texte.faite {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+/* A scrolling column never squeezes its rows. */
+.actions > *,
+.actions-jour > *,
+.sec-colonne > * {
+  flex-shrink: 0;
+}
+.sec-relance {
+  padding: 8px 12px;
+  gap: 2px;
+}
+.sec-relance button {
+  min-height: 36px;
+  padding: 0 16px;
+}

@@ -2,11 +2,16 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { syncAgenda } from './connecteurs/google/agenda.js';
+import { createGoogleClient } from './connecteurs/google/client.js';
+import { aUnJeton, lireJeton } from './connecteurs/google/jetons.js';
 import { createHubspotClient } from './connecteurs/hubspot/client.js';
 import { demarrerPlanificateur } from './connecteurs/hubspot/planificateur.js';
 import { syncHubspot } from './connecteurs/hubspot/sync.js';
+import { publierBlocs } from './crm/publication.js';
 import { createDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
+import { chargerReglage } from './planification/reglage.js';
 
 const config = loadConfig(process.env);
 const base = createDb(config.databaseUrl);
@@ -23,6 +28,28 @@ const synchro = hubspot
     })
   : null;
 
+// Read at start: a wrong file stops the application with a clear message.
+const reglage = chargerReglage(config.planningFichier);
+const { clientId, clientSecret, intervalSec } = config.google;
+const cle = config.cleChiffrement;
+let agenda = null;
+if (clientId && clientSecret && cle) {
+  const google = createGoogleClient({
+    clientId,
+    clientSecret,
+    lireRafraichissement: () => lireJeton(base.db, cle),
+  });
+  agenda = demarrerPlanificateur(intervalSec, async () => {
+    if (!(await aUnJeton(base.db))) return;
+    const r = await syncAgenda(base.db, google);
+    console.log(`Google Agenda : ${r.lus} lus, ${r.erreurs.length} erreurs`);
+  });
+  demarrerPlanificateur(60, async () => {
+    if (!(await aUnJeton(base.db))) return;
+    await publierBlocs(base.db, google, { config, reglage, maintenant: new Date() });
+  });
+}
+
 // Present once built (dist/web); in development Vite serves the interface.
 const web = fileURLToPath(new URL('./web', import.meta.url));
 const app = buildApp({
@@ -30,6 +57,8 @@ const app = buildApp({
   db: base.db,
   hubspot,
   synchro,
+  agenda,
+  reglage,
   ...(existsSync(web) ? { webDir: web } : {}),
 });
 await app.listen({ host: config.host, port: config.port });

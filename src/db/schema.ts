@@ -153,3 +153,64 @@ export const rattachements = pgTable('rattachements', {
   cible: text('cible', { enum: ['entreprise', 'contact', 'affaire'] }).notNull(),
   cibleId: uuid('cible_id').notNull(),
 });
+
+export const rendezVous = pgTable('rendez_vous', {
+  ...communes(),
+  eventId: text('event_id').notNull(),
+  titre: text('titre').notNull().default(''),
+  debut: instant('debut'),
+  fin: instant('fin'),
+  journeeEntiere: boolean('journee_entiere').notNull().default(false),
+  refuse: boolean('refuse').notNull().default(false),
+  disponible: boolean('disponible').notNull().default(false),
+  lieu: text('lieu'),
+  lienVisio: text('lien_visio'),
+  participants: jsonb('participants').$type<string[]>().notNull().default([]),
+  statut: text('statut', { enum: ['a_venir', 'annule'] })
+    .notNull()
+    .default('a_venir'),
+  tri: text('tri').notNull().default('aucun'),
+  compteRendu: text('compte_rendu'),
+  compteRenduAt: instant('compte_rendu_at'),
+});
+
+export const rdvContacts = pgTable('rdv_contacts', {
+  ...communes(),
+  rendezVousId: uuid('rendez_vous_id').notNull(),
+  contactId: uuid('contact_id').notNull(),
+});
+
+export const rdvEntreprises = pgTable('rdv_entreprises', {
+  ...communes(),
+  rendezVousId: uuid('rendez_vous_id').notNull(),
+  entrepriseId: uuid('entreprise_id').notNull(),
+});
+
+export const rdvAffaires = pgTable('rdv_affaires', {
+  ...communes(),
+  rendezVousId: uuid('rendez_vous_id').notNull(),
+  opportuniteId: uuid('opportunite_id').notNull(),
+});
+
+export const rdvLiens = pgTable('rdv_liens', {
+  ...communes(),
+  eventId: text('event_id').notNull(),
+  contactId: uuid('contact_id'),
+  entrepriseId: uuid('entreprise_id'),
+});
+
+export const blocsPlan = pgTable('blocs_plan', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tacheId: uuid('tache_id').notNull(),
+  jour: date('jour').notNull(),
+  debut: integer('debut').notNull(),
+  fin: integer('fin').notNull(),
+  eventId: text('event_id'),
+});
+
+export const jetons = pgTable('jetons', {
+  fournisseur: text('fournisseur').primaryKey(),
+  secret: text('secret').notNull(),
+  compte: text('compte'),
+  majLe: instant('maj_le').notNull().defaultNow(),
+});

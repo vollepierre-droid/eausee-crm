@@ -1,6 +1,9 @@
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z, ZodError } from 'zod';
 import type { Config } from '../config.js';
+import { GoogleError } from '../connecteurs/google/client.js';
+import { aUnJeton } from '../connecteurs/google/jetons.js';
 import { HubspotError, type HubspotClient } from '../connecteurs/hubspot/client.js';
 import type { Planificateur } from '../connecteurs/hubspot/planificateur.js';
 import { ErreurDemande, executer, type Operation } from '../connecteurs/hubspot/write.js';
@@ -10,9 +13,15 @@ import {
   listeOrganisations,
   pipeline,
 } from '../crm/lectures.js';
+import { semaine } from '../crm/agenda.js';
+import { journee } from '../crm/journee.js';
+import { ERREUR_BLOCS } from '../crm/publication.js';
+import { jourParis } from '../crm/regles.js';
 import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
+import { dateReport } from '../planification/mode.js';
+import type { Reglage } from '../planification/reglage.js';
 import type { Db } from '../db/index.js';
-import { etatsSources } from '../db/schema.js';
+import { etatsSources, reglages } from '../db/schema.js';
 
 export type ApiDeps = {
   config: Config;
@@ -20,9 +29,11 @@ export type ApiDeps = {
   hubspot: HubspotClient | null;
   synchro: Planificateur | null;
   now: () => Date;
+  agenda?: Planificateur | null;
+  reglage: Reglage;
 };
 export type EtatSource = {
-  source: 'hubspot';
+  source: 'hubspot' | 'google';
   connecte: boolean;
   etat: 'a_jour' | 'erreur' | 'jamais';
   dernierSucces: string | null;
@@ -48,6 +59,15 @@ const note = z.strictObject({
   cible: z.strictObject({ type: z.enum(['entreprise', 'contact', 'affaire']), id: uuid }),
   texte: z.string().max(60_000),
 });
+const echeance = z.iso.datetime({ offset: true });
+const nouvelleTache = z.strictObject({
+  titre: z.string().max(500),
+  type: z.enum(['appel', 'email', 'tache']),
+  echeance,
+  entrepriseId: uuid.optional(),
+  contactId: uuid.optional(),
+});
+const periode = z.object({ du: z.iso.date(), au: z.iso.date() });
 const filtres = z.object({
   domaine: z.string().optional(),
   refroidit: z.literal('1').optional(),
@@ -61,15 +81,18 @@ function identifiant(params: unknown): string {
   return r.data;
 }
 
-async function etatHubspot(deps: ApiDeps): Promise<EtatSource> {
-  const [l] = await deps.db.select().from(etatsSources);
-  const connecte = deps.hubspot !== null;
-  const base = {
-    source: 'hubspot' as const,
-    connecte,
-    dernierSucces: l?.dernierSucces?.toISOString() ?? null,
-  };
-  if (!connecte) return { ...base, etat: 'jamais', message: 'HubSpot n’est pas connecté.' };
+const NOMS = { hubspot: 'HubSpot', google: 'Google Agenda' } as const;
+
+async function etatSource(
+  db: Db,
+  source: EtatSource['source'],
+  connecte: boolean,
+): Promise<EtatSource> {
+  const [l] = await db.select().from(etatsSources).where(eq(etatsSources.source, source));
+  const base = { source, connecte, dernierSucces: l?.dernierSucces?.toISOString() ?? null };
+  if (!connecte) {
+    return { ...base, etat: 'jamais', message: `${NOMS[source]} n’est pas connecté.` };
+  }
   if (!l?.derniereTentative) return { ...base, etat: 'jamais', message: null };
   const aJour = l.dernierSucces?.getTime() === l.derniereTentative.getTime();
   return { ...base, etat: aJour ? 'a_jour' : 'erreur', message: l.erreur };
@@ -77,8 +100,14 @@ async function etatHubspot(deps: ApiDeps): Promise<EtatSource> {
 
 export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   const { db, config } = deps;
+  const sourceGoogle = async () => {
+    const source = await etatSource(db, 'google', await aUnJeton(db));
+    const [echec] = await db.select().from(reglages).where(eq(reglages.cle, ERREUR_BLOCS));
+    if (!source.connecte || typeof echec?.valeur !== 'string') return source;
+    return { ...source, etat: 'erreur' as const, message: `Blocs non écrits : ${echec.valeur}` };
+  };
   const etat = async () => ({
-    sources: [await etatHubspot(deps)],
+    sources: [await etatSource(db, 'hubspot', deps.hubspot !== null), await sourceGoogle()],
     ecritures: await ecrituresReelles(db, config),
     domaines: await domainesConnus(db, config.domaines),
   });
@@ -87,7 +116,13 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       throw Object.assign(new Error('HubSpot n’est pas connecté.'), { statusCode: 503 });
     const { reelles } = await ecrituresReelles(db, config);
     return executer(
-      { db, client: deps.hubspot, reel: reelles, baseLegale: config.hubspot.baseLegale },
+      {
+        db,
+        client: deps.hubspot,
+        reel: reelles,
+        baseLegale: config.hubspot.baseLegale,
+        proprietaire: config.hubspot.proprietaire,
+      },
       operation,
     );
   };
@@ -97,6 +132,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       reply.code(statut).send({ error: message });
     if (error instanceof ErreurDemande) return envoyer(error.status, error.message);
     if (error instanceof ZodError) return envoyer(400, 'Demande invalide.');
+    if (error instanceof GoogleError) return envoyer(502, error.message);
     if (error instanceof HubspotError || error.cause instanceof HubspotError) {
       return envoyer(502, error.message);
     }
@@ -122,6 +158,15 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   });
   app.get('/api/pipeline', async () => pipeline(db, deps.now()));
   app.get('/api/etat', etat);
+  app.get('/api/journee', async () =>
+    journee(db, { maintenant: deps.now(), reglage: deps.reglage }),
+  );
+  app.get('/api/agenda', async (request) => {
+    const { du, au } = periode.parse(request.query);
+    const jours = (Date.parse(au) - Date.parse(du)) / 86_400_000;
+    if (jours < 0 || jours > 62) throw new ErreurDemande('Période invalide.');
+    return semaine(db, { du, au, maintenant: deps.now() });
+  });
 
   app.patch('/api/organisations/:id', async (request) =>
     ecrire({
@@ -147,6 +192,21 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   app.post('/api/notes', async (request) =>
     ecrire({ op: 'note.creer', ...note.parse(request.body) }),
   );
+
+  app.post('/api/taches', async (request) =>
+    ecrire({ op: 'tache.creer', ...nouvelleTache.parse(request.body) }),
+  );
+  app.post('/api/taches/:id/fait', async (request) =>
+    ecrire({ op: 'tache.terminer', id: identifiant(request.params) }),
+  );
+  app.post('/api/taches/:id/reporter', async (request) => {
+    const corps = z.strictObject({ echeance: echeance.optional() }).parse(request.body ?? {});
+    return ecrire({
+      op: 'tache.planifier',
+      id: identifiant(request.params),
+      echeance: corps.echeance ?? dateReport(jourParis(deps.now()), deps.reglage).toISOString(),
+    });
+  });
 
   app.put('/api/reglages/ecritures', async (request) => {
     const { actif } = z.strictObject({ actif: z.boolean() }).parse(request.body);

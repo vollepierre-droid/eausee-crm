@@ -80,6 +80,16 @@ async function monter(opts: { jeton?: boolean; reel?: boolean } = {}) {
   const get = async (url: string) => (await app.inject({ url, headers })).json();
   const envoyer = (method: 'POST' | 'PATCH' | 'PUT', url: string, payload: object) =>
     app.inject({ method, url, headers, payload });
+  const [tache] = await db
+    .insert(s.taches)
+    .values({
+      source: 'hubspot',
+      sourceId: '30',
+      titre: 'Fournir',
+      echeance: new Date('2026-12-01T09:00:00Z'),
+    })
+    .returning();
+  faux.objets('tasks').push({ id: '30', properties: {} });
   return {
     db,
     faux,
@@ -90,6 +100,7 @@ async function monter(opts: { jeton?: boolean; reel?: boolean } = {}) {
     cave: cave!.id,
     lou: lou!.id,
     affaire: affaire!.id,
+    tache: tache!.id,
   };
 }
 
@@ -150,7 +161,10 @@ describe('lectures', () => {
   it('décrit l’état des sources et des verrous', async () => {
     const m = await monter();
     expect(await m.get('/api/etat')).toMatchObject({
-      sources: [{ source: 'hubspot', connecte: true, etat: 'jamais' }],
+      sources: [
+        { source: 'hubspot', connecte: true, etat: 'jamais' },
+        { source: 'google', connecte: false },
+      ],
       ecritures: { serveur: false, reglage: false, reelles: false },
     });
     await m.db.insert(s.etatsSources).values({
@@ -167,6 +181,29 @@ describe('lectures', () => {
     expect((await m.get('/api/etat')).domaines).toHaveLength(6);
     await m.db.insert(s.reglages).values({ cle: 'domaines', valeur: ['A'] });
     expect((await m.get('/api/etat')).domaines).toEqual(['A']);
+  });
+});
+
+describe('sources', () => {
+  it('lit l’état de chaque source par son nom', async () => {
+    const m = await monter();
+    await m.db
+      .insert(s.etatsSources)
+      .values({ source: 'google', derniereTentative: maintenant, erreur: 'panne Google' });
+    await m.db
+      .insert(s.etatsSources)
+      .values({ source: 'hubspot', derniereTentative: maintenant, dernierSucces: maintenant });
+    const { sources } = await m.get('/api/etat');
+    expect(sources).toMatchObject([
+      { source: 'hubspot', etat: 'a_jour' },
+      { source: 'google', connecte: false, etat: 'jamais' },
+    ]);
+    await m.db.insert(s.jetons).values({ fournisseur: 'google', secret: 'x' });
+    expect((await m.get('/api/etat')).sources[1]).toMatchObject({
+      connecte: true,
+      etat: 'erreur',
+      message: 'panne Google',
+    });
   });
 });
 
@@ -226,5 +263,68 @@ describe('écritures', () => {
     const m = await monter();
     expect((await m.envoyer('POST', '/api/synchro', {})).statusCode).toBe(200);
     expect(m.synchro.maintenant).toHaveBeenCalled();
+  });
+});
+
+describe('routes des tâches', () => {
+  const ouvrir = async () => {
+    const m = await monter({ reel: true });
+    await m.envoyer('PUT', '/api/reglages/ecritures', { actif: true });
+    return m;
+  };
+
+  it('marque fait et crée', async () => {
+    const m = await ouvrir();
+    expect((await m.envoyer('POST', `/api/taches/${m.tache}/fait`, {})).statusCode).toBe(200);
+    const r = await m.envoyer('POST', '/api/taches', {
+      titre: 'x',
+      type: 'email',
+      echeance: '2026-12-03T09:00:00.000Z',
+    });
+    expect(r.json()).toMatchObject({ simulation: false });
+  });
+
+  it('reporte au prochain jour ouvré quand aucune date n’est donnée', async () => {
+    const m = await ouvrir();
+    await m.envoyer('POST', `/api/taches/${m.tache}/reporter`, {});
+    // « maintenant » est le mardi 1er décembre : report au mercredi 9 h 30 à Paris.
+    expect(m.faux.appels.at(-1)!.body).toEqual({
+      properties: { hs_timestamp: '2026-12-02T08:30:00.000Z' },
+    });
+  });
+
+  it('refuse une date invalide', async () => {
+    const m = await ouvrir();
+    const r = await m.envoyer('POST', `/api/taches/${m.tache}/reporter`, { echeance: 'demain' });
+    expect(r.statusCode).toBe(400);
+  });
+});
+
+describe('journée et agenda', () => {
+  it('répondent', async () => {
+    const m = await monter();
+    expect(await m.get('/api/journee')).toMatchObject({
+      jour: '2026-12-01',
+      mode: expect.any(String),
+    });
+    expect((await m.get('/api/agenda?du=2026-11-30&au=2026-12-06')).taches).toBeInstanceOf(Array);
+  });
+  it.each([
+    'du=2026-12-06&au=2026-11-30',
+    'du=2026-01-01&au=2026-12-31',
+    'du=hier&au=2026-12-01',
+    '',
+  ])('refuse la période « %s »', async (q) => {
+    const m = await monter();
+    expect((await m.app.inject({ url: `/api/agenda?${q}`, headers })).statusCode).toBe(400);
+  });
+  it('montre un échec d’écriture des blocs sur la source Google', async () => {
+    const m = await monter();
+    await m.db.insert(s.jetons).values({ fournisseur: 'google', secret: 'x' });
+    await m.db.insert(s.reglages).values({ cle: 'blocs_erreur', valeur: 'Google a répondu 500' });
+    expect((await m.get('/api/etat')).sources[1]).toMatchObject({
+      etat: 'erreur',
+      message: 'Blocs non écrits : Google a répondu 500',
+    });
   });
 });

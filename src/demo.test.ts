@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createTestDb } from '../test/postgres.js';
+import { journee } from './crm/journee.js';
+import { listeOrganisations } from './crm/lectures.js';
+import * as s from './db/schema.js';
+import { chargerDemo } from './demo.js';
+import { lireReglage } from './planification/reglage.js';
+
+const reglage = lireReglage(JSON.parse(readFileSync('config/planning.exemple.json', 'utf8')));
+const bases: { close(): Promise<void> }[] = [];
+afterEach(async () => {
+  await Promise.all(bases.splice(0).map((b) => b.close()));
+});
+const monter = async () => {
+  const base = await createTestDb();
+  bases.push(base);
+  return base.db;
+};
+
+describe('démonstration', () => {
+  it('donne une journée complète', async () => {
+    const db = await monter();
+    await chargerDemo(db, '2026-12-01');
+    const maintenant = new Date('2026-12-01T07:30:00Z');
+    const j = await journee(db, { maintenant, reglage });
+    expect(j.reperes.rdv).toBeGreaterThan(1);
+    expect(j.reperes.retard).toBeGreaterThan(0);
+    expect(j.elements.filter((e) => e.genre === 'bloc').length).toBeGreaterThan(2);
+    expect(j.relances.some((t) => t.contexte)).toBe(true);
+    expect(j.aVenir.length).toBeGreaterThan(1);
+    const orgs = await listeOrganisations(db, {}, maintenant);
+    expect(orgs.length).toBeGreaterThan(8);
+    expect(orgs.some((o) => o.client)).toBe(true);
+    expect(orgs.some((o) => o.refroidit)).toBe(true);
+  });
+
+  it('n’emploie que des coordonnées fictives', async () => {
+    const db = await monter();
+    await chargerDemo(db, '2026-12-01');
+    for (const c of await db.select().from(s.contacts)) {
+      expect(c.email).toMatch(/@example\.com$/);
+      expect(c.telephone).toMatch(/^06 39 98 /);
+    }
+  });
+
+  it('refuse une base non vide', async () => {
+    const db = await monter();
+    await db.insert(s.entreprises).values({ nom: 'Déjà là' });
+    await expect(chargerDemo(db, '2026-12-01')).rejects.toThrow('vide');
+  });
+
+  it('refuse une base déjà synchronisée', async () => {
+    const db = await monter();
+    await db.insert(s.etatsSources).values({ source: 'hubspot', dernierSucces: new Date() });
+    await expect(chargerDemo(db, '2026-12-01')).rejects.toThrow('synchronisée');
+  });
+});

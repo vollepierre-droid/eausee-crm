@@ -33,8 +33,18 @@ services:
       HUBSPOT_ACCESS_TOKEN: ${HUBSPOT_ACCESS_TOKEN:-}
       HUBSPOT_PIPELINE_ID: ${HUBSPOT_PIPELINE_ID:-default}
       HUBSPOT_BASE_LEGALE: ${HUBSPOT_BASE_LEGALE:-}
+      HUBSPOT_PROPRIETAIRE_ID: ${HUBSPOT_PROPRIETAIRE_ID:-}
       SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-300}
       DOMAINES: ${DOMAINES:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      CLE_CHIFFREMENT: ${CLE_CHIFFREMENT:-}
+      AGENDA_SECONDAIRE_NOM: ${AGENDA_SECONDAIRE_NOM:-}
+      AGENDA_INTERVAL_SECONDS: ${AGENDA_INTERVAL_SECONDS:-180}
+      PLANNING_FICHIER: ${PLANNING_FICHIER:-}
+    volumes:
+      # Private settings (ignored by git), read only.
+      - ./config/local:/app/config/local:ro
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4600/health']
       interval: 10s
