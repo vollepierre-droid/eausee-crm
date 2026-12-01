@@ -14,7 +14,8 @@ export async function api<T>(
   });
   const corps = (await reponse.json().catch(() => null)) as unknown;
   if (!reponse.ok) {
-    throw new Error((corps as { error?: string } | null)?.error ?? `Erreur ${reponse.status}`);
+    const message = (corps as { error?: string } | null)?.error ?? `Erreur ${reponse.status}`;
+    throw Object.assign(new Error(message), { statut: reponse.status });
   }
   return corps as T;
 }

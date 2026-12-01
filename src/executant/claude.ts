@@ -37,17 +37,41 @@ export function argumentsClaude(e: {
   ];
 }
 
-// The subscription only: a key left in the environment would bill by use without saying so.
-const RETIREES = [
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
+// The subscription only. An allow list: keys, other providers, other addresses and the secrets
+// of the application never reach the process.
+const GARDEES = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'TERM',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'TMPDIR',
+  'CLAUDE_CONFIG_DIR',
 ];
 export const environnement = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
-  Object.fromEntries(Object.entries(env).filter(([nom]) => !RETIREES.includes(nom)));
+  Object.fromEntries(Object.entries(env).filter(([nom]) => GARDEES.includes(nom)));
+
+// Reads « claude auth status »: null when texts may be sent, otherwise what to do.
+export function refusConnexion(code: number, sortie: string): string | null {
+  if (code === 127) return 'Claude Code est introuvable sur ce Mac.';
+  const connecter = 'Connectez Claude Code avec votre abonnement : claude auth login';
+  let s: { loggedIn?: unknown; authMethod?: unknown; apiProvider?: unknown };
+  try {
+    s = JSON.parse(sortie) as typeof s;
+  } catch {
+    return connecter;
+  }
+  if (s?.loggedIn !== true) return connecter;
+  // A key or another provider would bill by use, or send the texts elsewhere.
+  if (s.apiProvider !== 'firstParty' || /api.?key/i.test(String(s.authMethod))) {
+    return 'Claude Code n’utilise pas un abonnement (clé d’API ou autre fournisseur) : arrêt.';
+  }
+  return null;
+}
 
 export const lancerClaude: Lancer = (args, entree, delaiMs) =>
   new Promise((resolve) => {

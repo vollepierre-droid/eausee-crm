@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fermer, le, monter } from '../../test/montage-relances.js';
 import * as s from '../db/schema.js';
 
@@ -31,6 +31,17 @@ describe('captures', () => {
     });
     expect((await m.get('/api/captures')).corps).toHaveLength(1);
     expect(m.faux.appels).toEqual([]);
+  });
+
+  it('ne met jamais un texte dans le journal quand la base le refuse', async () => {
+    const journal = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const m = await monter();
+    // PostgreSQL refuses this character: the query fails with its parameters.
+    const r = await creer(m, { texte: 'SECRET\u0000fictif' });
+    expect(r.statut).toBe(500);
+    expect(journal).toHaveBeenCalled();
+    expect(journal.mock.calls.flat().join(' ')).not.toContain('SECRET');
+    journal.mockRestore();
   });
 
   it('liste les captures non traitées, la plus récente d’abord', async () => {

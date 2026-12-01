@@ -120,6 +120,22 @@ describe('validation', () => {
     expect(await m.db.select().from(s.engagements)).toHaveLength(3);
   });
 
+  it('reconnaît une tâche déjà écrite quand le formulaire a été refait', async () => {
+    const m = await preparer();
+    let n = 0;
+    // The first task passes, the follow-up fails.
+    m.faux.echouerQuand((c) => c === '/crm/v3/objects/tasks' && ++n === 2, 400);
+    expect((await m.valider()).corps).toMatchObject({ traitee: false, tachesCreees: 1 });
+    const refaits = formulaire.engagements.map((x) => ({ ...x, cle: `neuf-${x.cle}` }));
+    const r = await m.valider({ engagements: refaits });
+    expect(r.corps).toMatchObject({ traitee: true, tachesCreees: 1, avertissements: [] });
+    expect(await m.db.select().from(s.taches)).toHaveLength(2);
+    const envoyer = (await m.db.select().from(s.engagements)).find(
+      (x) => x.texte === 'Envoyer le protocole',
+    );
+    expect(envoyer!.tacheId).not.toBeNull();
+  });
+
   it('s’arrête quand la note échoue', async () => {
     const m = await preparer();
     m.faux.echouer('/crm/v3/objects/notes', 400, 1);

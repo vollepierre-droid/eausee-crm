@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { argumentsClaude, demanderClaude, environnement, type Lancer } from './claude.js';
+import {
+  argumentsClaude,
+  demanderClaude,
+  environnement,
+  refusConnexion,
+  type Lancer,
+} from './claude.js';
 
 const demande = {
   systeme: 'Consigne fixe',
@@ -71,17 +77,45 @@ describe('appel de Claude', () => {
     expect(erreur).not.toContain('SECRET');
   });
 
-  it('retire ce qui ferait facturer à l’usage ou détournerait l’appel', () => {
+  it('ne transmet à Claude que les variables nécessaires', () => {
     const r = environnement({
       PATH: '/bin',
       HOME: '/h',
+      USER: 'u',
+      LANG: 'fr_FR.UTF-8',
+      TMPDIR: '/t',
+      CLAUDE_CONFIG_DIR: '/c',
       ANTHROPIC_API_KEY: 'change-me',
-      ANTHROPIC_AUTH_TOKEN: 'change-me',
       ANTHROPIC_BASE_URL: 'http://ailleurs.example',
-      CLAUDE_CODE_USE_BEDROCK: '1',
-      CLAUDE_CODE_USE_VERTEX: '1',
-      CLAUDE_CODE_USE_FOUNDRY: '1',
+      ANTHROPIC_FOUNDRY_API_KEY: 'change-me',
+      CLAUDE_CODE_USE_GATEWAY: '1',
+      HTTPS_PROXY: 'http://ailleurs.example',
+      HUBSPOT_ACCESS_TOKEN: 'change-me',
     });
-    expect(r).toEqual({ PATH: '/bin', HOME: '/h' });
+    expect(Object.keys(r).sort()).toEqual([
+      'CLAUDE_CONFIG_DIR',
+      'HOME',
+      'LANG',
+      'PATH',
+      'TMPDIR',
+      'USER',
+    ]);
+  });
+
+  const statut = (v: object) =>
+    JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', ...v });
+
+  it('accepte un abonnement connecté', () => {
+    expect(refusConnexion(0, statut({}))).toBeNull();
+  });
+  it.each([
+    [127, '', 'introuvable'],
+    [1, statut({ loggedIn: false, authMethod: 'none' }), 'claude auth login'],
+    [0, statut({ authMethod: 'api_key' }), 'abonnement'],
+    [0, statut({ authMethod: 'apiKeyHelper' }), 'abonnement'],
+    [0, statut({ apiProvider: 'bedrock' }), 'abonnement'],
+    [0, 'illisible', 'claude auth login'],
+  ])('refuse de démarrer (code %i)', (code, sortie, message) => {
+    expect(refusConnexion(code, sortie)).toContain(message);
   });
 });

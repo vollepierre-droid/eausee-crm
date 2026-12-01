@@ -74,6 +74,21 @@ export function Panneau({
     return () => clearInterval(minuteur);
   }, [attend, id, adopter, relireExecutant]);
 
+  // The list that opened the panel can be a few seconds old.
+  const initialeId = initiale?.id;
+  useEffect(() => {
+    if (!initialeId) return;
+    void api<CaptureVue[]>('/api/captures').then(
+      (liste) => {
+        const lue = liste.find((x) => x.id === initialeId);
+        if (!lue) return;
+        adopter(lue);
+        setDejaEcrit((avant) => ceQuiEstEcrit(lue.ecrit) ?? avant);
+      },
+      () => {},
+    );
+  }, [initialeId, adopter]);
+
   // A proposal that arrives fills an untouched form; a corrected one is never replaced.
   const proposition = capture?.proposition ?? null;
   if (proposition && JSON.stringify(proposition) !== JSON.stringify(propositionVue)) {
@@ -172,6 +187,11 @@ export function Panneau({
                 onBlur={() => void c.enregistrer()}
               />
             </label>
+            {c.avis && (
+              <p className="bandeau" role="status">
+                {c.avis}
+              </p>
+            )}
             {c.erreur && (
               <p className="bandeau erreur" role="alert">
                 {c.erreur}
@@ -180,7 +200,7 @@ export function Panneau({
             <div className="ligne">
               <button
                 className={formulaire ? undefined : 'principal'}
-                disabled={!c.texte.trim() || attend}
+                disabled={!c.texte.trim() || attend || dejaEcrit !== null}
                 onClick={() => void proposer()}
               >
                 Proposer
@@ -193,7 +213,7 @@ export function Panneau({
                   Ranger à la main
                 </button>
               )}
-              {reprendre && (
+              {reprendre && dejaEcrit === null && (
                 <button
                   onClick={() => {
                     setFormulaire(depuisProposition(proposition, fiche));

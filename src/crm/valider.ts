@@ -28,6 +28,7 @@ export type Ecrit = {
 
 type Tache = { cle: string; titre: string; type: 'appel' | 'email' | 'tache'; jour: string };
 
+const contenuDe = (t: Tache) => JSON.stringify([t.titre, t.type, t.jour]);
 const cause = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // One validation at a time per text: a single process, so memory is enough.
 const enCours = new Set<string>();
@@ -86,6 +87,17 @@ async function ecrire(
   const ecrit = capture.ecrit as Ecrit;
   const dejaTaches = { ...(ecrit.taches ?? {}) };
   const taches = tachesDe(f);
+  // A rebuilt form carries new keys: the same task already written is recognised by its content.
+  const prevues = new Set(taches.map((t) => t.cle));
+  for (const t of taches) {
+    if (dejaTaches[t.cle]) continue;
+    const ancienne = Object.entries(dejaTaches).find(
+      ([cle, x]) => !prevues.has(cle) && x.contenu === contenuDe(t),
+    );
+    if (!ancienne) continue;
+    dejaTaches[t.cle] = ancienne[1];
+    delete dejaTaches[ancienne[0]];
+  }
   const aujourdhui = jourParis(e.maintenant);
   if (taches.some((t) => !dejaTaches[t.cle] && t.jour < aujourdhui)) {
     throw new ErreurDemande('Une tâche ne peut pas être datée dans le passé.');
@@ -146,7 +158,7 @@ async function ecrire(
   }
 
   for (const t of taches) {
-    const contenu = JSON.stringify([t.titre, t.type, t.jour]);
+    const contenu = contenuDe(t);
     const deja = dejaTaches[t.cle];
     if (deja) {
       if (deja.contenu !== contenu) {
@@ -177,7 +189,6 @@ async function ecrire(
       resultat.echecs.push(`${t.titre} : ${cause(error)}`);
     }
   }
-  const prevues = new Set(taches.map((t) => t.cle));
   for (const [cle, t] of Object.entries(dejaTaches)) {
     if (!prevues.has(cle)) {
       resultat.avertissements.push(

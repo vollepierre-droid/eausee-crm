@@ -44,7 +44,9 @@ function monter(
     'GET /api/organisations': [fiche, { id: 'f', nom: 'Cave Fictive' }],
     'GET /api/executant': { vu: '2026-12-01T09:00:00Z', disponible: true },
     'PATCH /api/captures/c1': () => ({ corps: etat.c }),
-    'POST /api/captures': () => ({ corps: (etat.c = capture({ type: 'compte_rendu' })) }),
+    'POST /api/captures': () => ({
+      corps: (etat.c = capture({ type: 'compte_rendu', texte: 'Nouveau' })),
+    }),
     'POST /api/captures/c1/proposer': () => ({
       corps: (etat.c = { ...etat.c!, demande: 'en_attente' }),
     }),
@@ -184,6 +186,88 @@ describe('panneau de compte rendu', () => {
     expect(champ('Texte en vrac').value).toBe('À garder');
   });
 
+  const conflit = { statut: 409, corps: { error: 'Ce texte a changé ailleurs : rouvrez-le.' } };
+
+  it('enregistre après un changement fait ailleurs, sans perdre aucun des deux textes', async () => {
+    let n = 0;
+    const m = monter(undefined, {
+      'PATCH /api/captures/c1': () => {
+        if (n++) return { corps: capture({ version: 3, texte: 'ignoré' }) };
+        m.etat.c = capture({ version: 2, texte: 'Écrit ailleurs' });
+        return conflit;
+      },
+    });
+    await act(async () => {});
+    saisir('Texte en vrac', 'Mes notes');
+    fireEvent.blur(champ('Texte en vrac'));
+    await waitFor(() => expect(patchs(m.api)).toHaveLength(2));
+    expect(patchs(m.api)[1]).toMatchObject({
+      version: 2,
+      texte: 'Écrit ailleurs\n\nMes notes',
+    });
+    expect(champ('Texte en vrac').value).toBe('Écrit ailleurs\n\nMes notes');
+    expect(screen.getByText(/les deux versions ont été réunies/)).toBeTruthy();
+  });
+
+  it('garde son texte quand seule la fiche a changé ailleurs', async () => {
+    let n = 0;
+    const m = monter(capture({ texte: 'Avant' }), {
+      'PATCH /api/captures/c1': () => {
+        if (n++) return { corps: capture({ version: 3, texte: 'Après' }) };
+        m.etat.c = capture({ version: 2, texte: 'Avant' });
+        return conflit;
+      },
+    });
+    await act(async () => {});
+    saisir('Texte en vrac', 'Après');
+    fireEvent.blur(champ('Texte en vrac'));
+    await waitFor(() => expect(patchs(m.api)).toHaveLength(2));
+    expect(patchs(m.api)[1]).toEqual({ version: 2, texte: 'Après' });
+  });
+
+  it('recrée une capture quand le texte a été traité ailleurs', async () => {
+    const m = monter(undefined, {
+      'PATCH /api/captures/c1': () => {
+        m.etat.c = null;
+        return { statut: 404, corps: { error: 'Texte introuvable ou déjà traité.' } };
+      },
+    });
+    await act(async () => {});
+    saisir('Texte en vrac', 'Ajout tardif');
+    fireEvent.blur(champ('Texte en vrac'));
+    await waitFor(() => expect(posts(m.api, '/api/captures')).toHaveLength(1));
+    expect(posts(m.api, '/api/captures')[0]!.corps).toMatchObject({ texte: 'Ajout tardif' });
+  });
+
+  it('n’écrase pas un compte rendu déjà ouvert pour le rendez-vous', async () => {
+    const existant = capture({ type: 'compte_rendu', texte: 'Déjà là' });
+    const m = monter(null, {
+      'POST /api/captures': existant,
+      'PATCH /api/captures/c1': existant,
+    });
+    await act(async () => {});
+    saisir('Texte en vrac', 'Nouveau');
+    fireEvent.blur(champ('Texte en vrac'));
+    await waitFor(() => expect(patchs(m.api)).toHaveLength(1));
+    expect(patchs(m.api)[0]).toMatchObject({ texte: 'Déjà là\n\nNouveau' });
+  });
+
+  it('ne propose plus rien une fois une écriture faite', async () => {
+    monter(
+      capture({
+        texte: 'Vu',
+        organisation: fiche,
+        proposition,
+        brouillon: { ...proposition, note: true, engagements: [], resume: 'Corrigé' },
+        ecrit: { note: 'x' },
+      }),
+    );
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Proposer' })).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('button', { name: 'Reprendre la proposition' })).toBeNull();
+    expect(champ('Texte en vrac').disabled).toBe(false);
+  });
+
   it('annonce la simulation et garde le formulaire', async () => {
     monter(undefined, {
       'POST /api/captures/c1/valider': { ...reussite, simulation: true, traitee: false },
@@ -242,7 +326,10 @@ describe('prise de notes pendant le rendez-vous', () => {
   });
 
   it('enregistre ce qui reste quand l’écran change de mode', async () => {
-    const api = simulerApi({ [route]: () => ({ corps: null }), 'POST /api/captures': capture() });
+    const api = simulerApi({
+      [route]: () => ({ corps: null }),
+      'POST /api/captures': capture({ texte: 'Juste avant la fin' }),
+    });
     const r = render(<PriseDeNotes rendezVousId="r1" />);
     await waitFor(() => expect(champ('Prise de notes').disabled).toBe(false));
     saisir('Prise de notes', 'Juste avant la fin');

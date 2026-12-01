@@ -15,6 +15,11 @@ function Zone({ initiale, rendezVousId }: { initiale: CaptureVue | null; rendezV
         onChange={(e) => c.changer(e.target.value)}
         onBlur={() => void c.enregistrer()}
       />
+      {c.avis && (
+        <p className="bandeau" role="status">
+          {c.avis}
+        </p>
+      )}
       {c.erreur && (
         <p className="bandeau erreur" role="alert">
           {c.erreur}

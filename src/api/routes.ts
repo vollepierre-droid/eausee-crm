@@ -138,7 +138,9 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     if (error.statusCode && (error.statusCode < 500 || error.statusCode === 503)) {
       return envoyer(error.statusCode, error.message);
     }
-    console.error('Erreur interne :', error.message);
+    // A query error quotes its parameters, hence typed texts: only its kind is logged.
+    const code = (error.cause as { code?: unknown } | undefined)?.code;
+    console.error('Erreur interne :', error.name, typeof code === 'string' ? code : '');
     return envoyer(500, 'Erreur interne.');
   });
 

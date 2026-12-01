@@ -1,5 +1,11 @@
 import { pathToFileURL } from 'node:url';
-import { demanderClaude, lancerClaude, type Lancer, type Question } from './claude.js';
+import {
+  demanderClaude,
+  lancerClaude,
+  refusConnexion,
+  type Lancer,
+  type Question,
+} from './claude.js';
 
 // Runs on the Mac, outside the container: takes one waiting request, asks Claude, hands it back.
 const PAUSE_MS = 3000;
@@ -50,6 +56,12 @@ export async function tour(o: {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const base = adresseLocale(process.env.EXECUTANT_URL);
   const modele = process.env.CLAUDE_MODELE || null;
+  const statut = await lancerClaude(['auth', 'status'], '', 30_000);
+  const refus = refusConnexion(statut.code, statut.sortie);
+  if (refus) {
+    console.error(refus);
+    process.exit(1);
+  }
   console.log(`Exécutant à l’écoute de ${base}. Arrêt : Ctrl+C.`);
   let coupee = false;
   for (;;) {
