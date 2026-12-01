@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createTestDb } from '../test/postgres.js';
 import { journee } from './crm/journee.js';
 import { listeOrganisations } from './crm/lectures.js';
+import { relances } from './crm/relances.js';
 import * as s from './db/schema.js';
 import { chargerDemo } from './demo.js';
 import { lireReglage } from './planification/reglage.js';
+import { chargerRelances } from './relances/reglage.js';
 
 const reglage = lireReglage(JSON.parse(readFileSync('config/planning.exemple.json', 'utf8')));
 const bases: { close(): Promise<void> }[] = [];
@@ -33,6 +35,20 @@ describe('démonstration', () => {
     expect(orgs.length).toBeGreaterThan(8);
     expect(orgs.some((o) => o.client)).toBe(true);
     expect(orgs.some((o) => o.refroidit)).toBe(true);
+  });
+
+  it('remplit la file avec les quatre origines', async () => {
+    const db = await monter();
+    await chargerDemo(db, '2026-12-01');
+    const { actions } = await relances(db, {
+      maintenant: new Date('2026-12-01T09:00:00Z'),
+      regles: chargerRelances(null),
+      proprietaire: null,
+    });
+    expect(new Set(actions.map((a) => a.source))).toEqual(
+      new Set(['retard', 'jour', 'froide', 'affaire']),
+    );
+    expect(actions.every((a) => a.contact?.email && a.contact.telephone)).toBe(true);
   });
 
   it('n’emploie que des coordonnées fictives', async () => {

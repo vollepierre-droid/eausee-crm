@@ -27,6 +27,9 @@ const ORGANISATIONS = [
   ['Labo Fictif', 'Laboratoire partenaire', 'R&D', 30, 28, 'Alix Modèle'],
   ['DDT fictive 00', 'Administration', 'Administratif', 60, 14, 'Service Exemple'],
   ['Média Exemple', 'Presse locale', 'Communication', 90, 25, 'Eden Brouillon'],
+  // No task for these two: one cools down, the other has an idle deal.
+  ['Atelier Partenaire Démo', 'Équipementier', 'R&D', 45, 74, 'Yaël Modèle'],
+  ['Commune Essai', 'Collectivité', 'Commercial', 90, 40, 'Sacha Prototype'],
 ] as const;
 
 export async function chargerDemo(db: Db, jour: string): Promise<void> {
@@ -91,6 +94,16 @@ export async function chargerDemo(db: Db, jour: string): Promise<void> {
         .insert(s.opportunites)
         .values({ ...fiche(), entrepriseId: de(nom).e, titre, etape, clos, montant: 1000 });
     }
+
+    await tx.insert(s.opportunites).values({
+      ...fiche(),
+      entrepriseId: de('Commune Essai').e,
+      contactId: de('Commune Essai').c,
+      titre: 'Étude préalable',
+      etape: 'qualif',
+      montant: 1000,
+      derniereActivite: a(-40, 10),
+    });
 
     // organisation, title, channel, day offset, priority
     const taches = [

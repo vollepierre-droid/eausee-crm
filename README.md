@@ -9,7 +9,7 @@ CRM développé pour EAUSEE.
 
 ## Statut
 
-Lots 1 et 2 : socle, CRM, agenda et secrétaire de direction. Conception et plan dans `docs/superpowers/`.
+Lots 1, 2 et 3a : socle, CRM, agenda, secrétaire de direction et relances. Conception et plans dans `docs/superpowers/`.
 Pile : Node 24, TypeScript, Fastify, PostgreSQL, React.
 
 ## Démarrer
@@ -20,7 +20,7 @@ npm ci
 npm run verify           # format, lint, types, tests, build (Docker requis pour les tests)
 ```
 
-Lancer l'application, connecter HubSpot : [docs/EXPLOITATION.md](docs/EXPLOITATION.md).
+Lancer l'application, connecter HubSpot et Google : [docs/EXPLOITATION.md](docs/EXPLOITATION.md).
 
 Pour développer : `npm run dev` (serveur) et `npm run dev:web` (interface).
 
