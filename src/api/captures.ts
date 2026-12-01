@@ -7,6 +7,7 @@ import {
   ecarterCapture,
   modifierCapture,
 } from '../crm/captures.js';
+import { demander, expirer } from '../crm/propositions.js';
 import type { ApiDeps } from './routes.js';
 import { identifiant } from './identifiant.js';
 
@@ -29,7 +30,13 @@ const modification = z.strictObject({
 
 export function registerCaptures(app: FastifyInstance, deps: ApiDeps): void {
   const { db } = deps;
-  app.get('/api/captures', async () => aTraiter(db));
+  app.get('/api/captures', async () => {
+    await expirer(db, deps.now());
+    return aTraiter(db);
+  });
+  app.post('/api/captures/:id/proposer', async (request) =>
+    demander(db, identifiant(request.params), deps.now()),
+  );
   app.post('/api/captures', async (request) =>
     creerCapture(db, deps.now(), nouvelle.parse(request.body)),
   );
@@ -40,6 +47,7 @@ export function registerCaptures(app: FastifyInstance, deps: ApiDeps): void {
     ecarterCapture(db, identifiant(request.params), deps.now()),
   );
   app.get('/api/rendez-vous/:id/compte-rendu', async (request, reply) => {
+    await expirer(db, deps.now());
     const r = await compteRenduOuvert(db, identifiant(request.params));
     return reply.type('application/json').send(JSON.stringify(r));
   });
