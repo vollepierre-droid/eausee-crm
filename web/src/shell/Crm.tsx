@@ -41,7 +41,11 @@ export function Crm({
   return (
     <div className="page">
       <div className="crm-entete">
-        <h1>CRM</h1>
+        <div className="haut">
+          <h1>CRM</h1>
+          <Recherche />
+          <Creer apres={relire} />
+        </div>
         <nav aria-label="Rubriques du CRM">
           {RUBRIQUES.map((r) => (
             <a
@@ -53,8 +57,6 @@ export function Crm({
             </a>
           ))}
         </nav>
-        <Recherche />
-        <Creer apres={relire} />
       </div>
       <Fragment key={lecture}>
         {vue === 'accueil' && <Accueil />}

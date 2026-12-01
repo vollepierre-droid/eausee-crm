@@ -5,7 +5,10 @@ import { adresse } from '../../route.js';
 export function Prochains({ rendezVous }: { rendezVous: Accueil['prochains'] }) {
   return (
     <section className="carte" aria-label="Prochains rendez-vous">
-      <h2>Prochains rendez-vous</h2>
+      <div className="entete">
+        <h2>Prochains rendez-vous</h2>
+        <a href={adresse('agenda')}>Agenda</a>
+      </div>
       <ul className="liste">
         {rendezVous.map((r) => (
           <li key={r.id}>

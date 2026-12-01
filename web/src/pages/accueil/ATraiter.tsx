@@ -12,7 +12,10 @@ const MOTIFS = {
 export function ATraiter({ priorites }: { priorites: Priorite[] }) {
   return (
     <section className="carte" aria-label="À traiter en priorité">
-      <h2>À traiter en priorité</h2>
+      <div className="entete">
+        <h2>À traiter en priorité</h2>
+        <a href={adresse('activites')}>Toutes les activités</a>
+      </div>
       <ul className="liste">
         {priorites.map((p) => (
           <li key={`${p.cible.type}-${p.cible.id}`}>
