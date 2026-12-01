@@ -5,7 +5,7 @@ import { adresse } from '../../route.js';
 import { Chargement } from '../commun.js';
 import { libellePosition, Table, type Colonne } from './Table.js';
 
-const COLONNES: Colonne<LigneOpportunite>[] = [
+export const COLONNES: Colonne<LigneOpportunite>[] = [
   {
     titre: 'Opportunité',
     cellule: (l) => (

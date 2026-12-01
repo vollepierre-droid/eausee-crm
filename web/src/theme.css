@@ -1013,3 +1013,71 @@ tr.ouvrable:focus-visible {
   gap: 10px;
   align-items: center;
 }
+
+/* The sales cycle strip. */
+.frise {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.frise ol {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.frise li button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  text-align: left;
+}
+.frise li button strong {
+  font-size: 24px;
+}
+.frise li button[aria-pressed='true'] {
+  border-color: var(--vert);
+  background: var(--vert-fond);
+  color: var(--marine);
+}
+.frise-issues {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+.frise-issues > div {
+  padding: 10px 14px;
+  border: 1px dashed var(--brume);
+  border-radius: 14px;
+}
+.frise-issues dd {
+  margin: 0;
+  font: 800 24px var(--titre);
+}
+.colonne[aria-current] {
+  border-radius: 16px;
+  background: var(--vert-fond);
+}
+.affaire[draggable='true'] {
+  cursor: grab;
+}
+.issues {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 12px;
+}
+.issue {
+  padding: 18px;
+  border: 2px dashed var(--vert);
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+  font-weight: 800;
+}

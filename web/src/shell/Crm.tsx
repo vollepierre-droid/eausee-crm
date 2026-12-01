@@ -6,7 +6,7 @@ import { Contacts } from '../pages/listes/Contacts.js';
 import { Entreprises } from '../pages/listes/Entreprises.js';
 import { Opportunites } from '../pages/listes/Opportunites.js';
 import { Selecteur } from '../pages/listes/Table.js';
-import { Pipeline } from '../pages/Pipeline.js';
+import { Cycle } from '../pages/cycle/Cycle.js';
 import { adresse, VUE_DE, type Route, type Vue } from '../route.js';
 
 const RUBRIQUES: { nom: string; vues: Vue[] }[] = [
@@ -46,7 +46,7 @@ export function Crm({
           ))}
         </nav>
       </div>
-      {vue === 'cycle' && <Pipeline />}
+      {vue === 'cycle' && <Cycle />}
       {(vue === 'agenda' || vue === 'rendez-vous') && <Agenda />}
       {RUBRIQUES[1]!.vues.includes(vue) && <Selecteur courante={vue} />}
       {vue === 'entreprises' && <Entreprises domaines={domaines} />}
