@@ -43,6 +43,7 @@ services:
       AGENDA_INTERVAL_SECONDS: ${AGENDA_INTERVAL_SECONDS:-180}
       PLANNING_FICHIER: ${PLANNING_FICHIER:-}
       RELANCES_FICHIER: ${RELANCES_FICHIER:-}
+      OBJECTIF_VENTES: ${OBJECTIF_VENTES:-}
     volumes:
       # Private settings (ignored by git), read only.
       - ./config/local:/app/config/local:ro

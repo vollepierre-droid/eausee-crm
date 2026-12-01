@@ -1,4 +1,14 @@
-import { boolean, date, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  date,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import type { Proposition } from '../captures/proposition.js';
 
 // Types only: the tables are created by src/db/migrations, and a test checks both agree.
@@ -272,4 +282,32 @@ export const engagements = pgTable('engagements', {
   rendezVousId: uuid('rendez_vous_id'),
   tacheId: uuid('tache_id'),
   captureId: uuid('capture_id'),
+});
+
+export const profils = pgTable('profils', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  nom: text('nom').notNull(),
+  actif: boolean('actif').notNull().default(true),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const suivis = pgTable(
+  'suivis',
+  {
+    cible: text('cible', { enum: ['entreprise', 'contact', 'affaire'] }).notNull(),
+    cibleId: uuid('cible_id').notNull(),
+    etapeRadar: text('etape_radar', { enum: ['a_enrichir', 'pret', 'contacte', 'repondu'] }),
+    priorite: text('priorite', { enum: ['haute', 'moyenne', 'basse'] }),
+    apporteurId: uuid('apporteur_id'),
+    gestionnaireId: uuid('gestionnaire_id'),
+  },
+  (t) => [primaryKey({ columns: [t.cible, t.cibleId] })],
+);
+
+export const passages = pgTable('passages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  opportuniteId: uuid('opportunite_id').notNull(),
+  etape: text('etape').notNull(),
+  auteurId: uuid('auteur_id'),
+  at: instant('at').notNull().defaultNow(),
 });
