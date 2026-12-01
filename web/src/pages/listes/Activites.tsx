@@ -18,6 +18,14 @@ const HEURE = 9 * 60 + 30;
 
 export function LigneActivite({ t, ecrire }: { t: TacheVue; ecrire: Ecrire }) {
   const [jour, setJour] = useState('');
+  if (t.fait) {
+    return (
+      <li className="activite">
+        <input type="checkbox" aria-label={`Faite : ${t.titre}`} checked disabled readOnly />
+        <span className="tache-texte faite">{t.titre}</span>
+      </li>
+    );
+  }
   const reporter = () =>
     ecrire(`/api/taches/${t.id}/reporter`, 'POST', {
       // The time of day is kept.

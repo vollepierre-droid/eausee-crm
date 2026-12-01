@@ -1,5 +1,5 @@
 import type { Semaine } from '../../../../src/crm/agenda.js';
-import { zone, type Gestes } from './commun.js';
+import { adresse } from '../../route.js';
 import { court, instantParis, jourParis, minutesParis, plusJours } from './dates.js';
 import { placer } from './placer.js';
 
@@ -8,17 +8,8 @@ const FIN = 19 * 60;
 const PX = 1.2; // per minute
 const heure = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 
-export function Grille({
-  jours,
-  data,
-  blocs,
-  gestes,
-}: {
-  jours: string[];
-  data: Semaine;
-  blocs: boolean;
-  gestes: Gestes;
-}) {
+// Only meetings: a linked one opens on its detail.
+export function Grille({ jours, data }: { jours: string[]; data: Semaine }) {
   const colonne = (jour: string) => {
     const borne = (iso: string) => {
       const j = jourParis(new Date(iso));
@@ -27,14 +18,7 @@ export function Grille({
     const items = [
       ...data.rdv
         .filter((r) => !r.journeeEntiere)
-        .map((r) => ({ cle: r.id, titre: r.titre, genre: 'rdv', debut: r.debut, fin: r.fin })),
-      ...(blocs ? data.blocs : []).map((b) => ({
-        cle: `b-${b.tacheId}`,
-        titre: b.titre,
-        genre: 'bloc',
-        debut: b.debut,
-        fin: b.fin,
-      })),
+        .map((r) => ({ cle: r.id, titre: r.titre, lie: r.lie, debut: r.debut, fin: r.fin })),
     ]
       .map((i) => ({ ...i, de: borne(i.debut), a: borne(i.fin) }))
       .filter((i) => i.a > DEBUT && i.de < FIN);
@@ -42,20 +26,24 @@ export function Grille({
     return items.map((i) => {
       const p = places.get(i.cle)!;
       const de = Math.max(i.de, DEBUT);
-      return (
-        <div
-          key={i.cle}
-          className={`gr-element ${i.genre}`}
-          style={{
-            top: (de - DEBUT) * PX,
-            height: Math.max(16, (Math.min(i.a, FIN) - de) * PX - 1),
-            left: `${(p.colonne / p.colonnes) * 100}%`,
-            width: `${100 / p.colonnes}%`,
-          }}
-          title={`${heure(i.de)} – ${heure(i.a)} · ${i.genre === 'bloc' ? 'Bloc · ' : ''}${i.titre}`}
-        >
-          {i.genre === 'rdv' ? `${heure(i.de)} ` : ''}
-          {i.titre}
+      const proprietes = {
+        className: 'gr-element rdv',
+        style: {
+          top: (de - DEBUT) * PX,
+          height: Math.max(16, (Math.min(i.a, FIN) - de) * PX - 1),
+          left: `${(p.colonne / p.colonnes) * 100}%`,
+          width: `${100 / p.colonnes}%`,
+        },
+        title: `${heure(i.de)} – ${heure(i.a)} · ${i.titre}`,
+      };
+      const texte = `${heure(i.de)} ${i.titre}`;
+      return i.lie ? (
+        <a key={i.cle} href={adresse('rendez-vous', i.cle)} {...proprietes}>
+          {texte}
+        </a>
+      ) : (
+        <div key={i.cle} {...proprietes}>
+          {texte}
         </div>
       );
     });
@@ -79,12 +67,18 @@ export function Grille({
         ))}
         <span className="date">Journée</span>
         {jours.map((j) => (
-          <div key={j} className="gr-journee" {...zone(j, gestes)}>
-            {journee(j).map((r) => (
-              <span key={r.id} className="badge">
-                {r.titre}
-              </span>
-            ))}
+          <div key={j} className="gr-journee">
+            {journee(j).map((r) =>
+              r.lie ? (
+                <a key={r.id} className="badge" href={adresse('rendez-vous', r.id)}>
+                  {r.titre}
+                </a>
+              ) : (
+                <span key={r.id} className="badge">
+                  {r.titre}
+                </span>
+              ),
+            )}
           </div>
         ))}
         <div className="gr-heures" style={{ height: (FIN - DEBUT) * PX }}>
@@ -95,12 +89,7 @@ export function Grille({
           ))}
         </div>
         {jours.map((j) => (
-          <div
-            key={j}
-            className="gr-colonne"
-            style={{ height: (FIN - DEBUT) * PX }}
-            {...zone(j, gestes)}
-          >
+          <div key={j} className="gr-colonne" style={{ height: (FIN - DEBUT) * PX }}>
             {colonne(j)}
           </div>
         ))}

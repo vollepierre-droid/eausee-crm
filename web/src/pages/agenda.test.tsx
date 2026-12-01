@@ -34,20 +34,27 @@ const tache = (
   contexte: null,
   ...o,
 });
-const rdv = (id: string, titre: string, debut: string, fin: string, journeeEntiere = false) => ({
+const rdv = (
+  id: string,
+  titre: string,
+  debut: string,
+  fin: string,
+  journeeEntiere = false,
+  lie = false,
+) => ({
   id,
   titre,
   debut,
   fin,
   journeeEntiere,
   lieu: null,
-  lie: false,
+  lie,
 });
 const donnees: Semaine = {
   rdv: [
-    rdv('a', 'Point A', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z'),
+    rdv('a', 'Point A', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z', false, true),
     rdv('b', 'Point B', '2026-12-01T09:30:00Z', '2026-12-01T10:30:00Z'),
-    rdv('s', 'Salon fictif', '2026-12-02T23:00:00Z', '2026-12-03T23:00:00Z', true),
+    rdv('s', 'Salon fictif', '2026-12-02T23:00:00Z', '2026-12-03T23:00:00Z', true, true),
   ],
   taches: [
     tache('t', 'Rappeler', '2026-12-01T13:00:00.000Z'),
@@ -80,18 +87,7 @@ const monter = (reponse: unknown = { simulation: false, id: 'x' }) => {
 const pret = () => screen.findByText('Vieille');
 const posts = (api: ReturnType<typeof monter>) => api.appels.filter((a) => a.method === 'POST');
 const clic = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-const glisser = (titre: string, jour: string) => {
-  const memoire = new Map<string, string>();
-  const dataTransfer = {
-    setData: (k: string, v: string) => memoire.set(k, v),
-    getData: (k: string) => memoire.get(k) ?? '',
-  };
-  const panneau = screen.getByRole('complementary', { name: 'Mes actions' });
-  fireEvent.dragStart(within(panneau).getByText(titre).closest('[draggable="true"]')!, {
-    dataTransfer,
-  });
-  fireEvent.drop(within(panneau).getByRole('region', { name: jour }), { dataTransfer });
-};
+const groupe = (nom: string) => screen.getByRole('group', { name: nom });
 
 describe('Agenda', () => {
   it('affiche la semaine ISO et navigue', async () => {
@@ -106,6 +102,20 @@ describe('Agenda', () => {
     expect(await pret()).toBeTruthy();
   });
 
+  it('ne propose que les vues Jour et Semaine', async () => {
+    monter();
+    await pret();
+    expect(
+      within(groupe('Affichage de l’agenda'))
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Jour', 'Semaine']);
+    clic('Jour');
+    expect(screen.getByRole('heading', { level: 2, name: /Mardi 1 décembre/ })).toBeTruthy();
+    clic('Semaine');
+    expect(screen.getByRole('heading', { level: 2, name: /Semaine 49/ })).toBeTruthy();
+  });
+
   it('met côte à côte les rendez-vous qui se chevauchent et montre la journée entière', async () => {
     monter();
     await pret();
@@ -116,18 +126,50 @@ describe('Agenda', () => {
     expect(screen.getByText('Salon fictif')).toBeTruthy();
   });
 
-  it('masque les blocs', async () => {
+  it('ne met que des rendez-vous dans la grille', async () => {
     monter();
     await pret();
-    expect(screen.getByTitle(/Bloc · Rappeler/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Blocs « Secrétaire »' }));
-    expect(screen.queryByTitle(/Bloc · Rappeler/)).toBeNull();
+    const grille = screen.getByRole('region', { name: 'Rendez-vous' });
+    expect(within(grille).queryByText(/Rappeler|Écrire/)).toBeNull();
+    expect(screen.queryByTitle(/Bloc/)).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Blocs/ })).toBeNull();
   });
 
-  it('glisser sur un autre jour garde l’heure', async () => {
+  it('ouvre un rendez-vous lié à une fiche, pas les autres', async () => {
+    monter();
+    await pret();
+    expect(screen.getByRole('link', { name: /Point A/ }).getAttribute('href')).toBe(
+      '#/crm/rendez-vous/a',
+    );
+    expect(screen.getByRole('link', { name: 'Salon fictif' }).getAttribute('href')).toBe(
+      '#/crm/rendez-vous/s',
+    );
+    expect(screen.queryByRole('link', { name: /Point B/ })).toBeNull();
+    expect(screen.getByTitle(/Point B/)).toBeTruthy();
+  });
+
+  it('ne déplace plus les tâches par glisser-déposer', async () => {
+    monter();
+    await pret();
+    expect(document.querySelector('[draggable="true"]')).toBeNull();
+    expect(screen.queryByText(/Glissez/)).toBeNull();
+  });
+
+  it('coche une action faite', async () => {
     const api = monter();
     await pret();
-    glisser('Rappeler', 'Jeudi 3 décembre');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Marquer faite : Rappeler' }));
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    expect(posts(api)[0]!.chemin).toBe('/api/taches/t/fait');
+  });
+
+  it('reporte une action à la date choisie, en gardant l’heure', async () => {
+    const api = monter();
+    await pret();
+    fireEvent.change(screen.getByLabelText('Nouvelle date : Rappeler'), {
+      target: { value: '2026-12-03' },
+    });
+    clic('Reporter : Rappeler');
     await waitFor(() => expect(posts(api)).toHaveLength(1));
     expect(posts(api)[0]).toMatchObject({
       chemin: '/api/taches/t/reporter',
@@ -135,24 +177,21 @@ describe('Agenda', () => {
     });
   });
 
-  it('glisser sur le même jour n’écrit rien', async () => {
+  it('demande confirmation dans la page avant de tout reporter', async () => {
     const api = monter();
     await pret();
-    glisser('Rappeler', 'Mardi 1 décembre');
-    expect(posts(api)).toHaveLength(0);
-  });
-
-  it('demande confirmation avant de tout reporter', async () => {
-    const api = monter();
-    await pret();
-    const confirmer = vi.fn(() => false);
+    const confirmer = vi.fn(() => true);
     vi.stubGlobal('confirm', confirmer);
     clic('Tout reporter à aujourd’hui');
+    expect(screen.getByText('Reporter les 2 activités en retard à aujourd’hui ?')).toBeTruthy();
     expect(posts(api)).toHaveLength(0);
-    confirmer.mockReturnValue(true);
+    clic('Annuler');
+    expect(screen.queryByText(/Reporter les 2/)).toBeNull();
     clic('Tout reporter à aujourd’hui');
+    clic('Confirmer');
     await waitFor(() => expect(posts(api)).toHaveLength(2));
     expect(posts(api)[0]!.corps).toEqual({ echeance: '2026-12-01T08:00:00.000Z' });
+    expect(confirmer).not.toHaveBeenCalled();
   });
 
   it('crée une tâche', async () => {
@@ -176,25 +215,5 @@ describe('Agenda', () => {
     await pret();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Marquer faite : Rappeler' }));
     expect(await screen.findByText('Simulation : rien n’a été écrit dans HubSpot.')).toBeTruthy();
-  });
-
-  it('propose quatre vues et filtre le tableau', async () => {
-    monter();
-    await pret();
-    clic('Jour');
-    expect(screen.getByRole('heading', { level: 2, name: /Mardi 1 décembre/ })).toBeTruthy();
-    clic('Liste');
-    expect(screen.getAllByRole('heading', { level: 3 }).length).toBeGreaterThanOrEqual(5);
-    clic('Tableau');
-    const lignes = () => screen.getAllByRole('row').length - 1;
-    expect(lignes()).toBe(4);
-    clic('En retard');
-    expect(lignes()).toBe(2);
-    clic('Mail');
-    expect(lignes()).toBe(1);
-    clic('Faites');
-    expect(lignes()).toBe(1);
-    clic('Semaine');
-    expect(screen.getByRole('complementary', { name: 'Mes actions' })).toBeTruthy();
   });
 });

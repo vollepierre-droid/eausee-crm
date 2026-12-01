@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Accueil } from '../pages/accueil/Accueil.js';
 import { Recherche } from '../pages/crm/Recherche.js';
 import { Creer } from '../pages/crm/Creer.js';
+import { RendezVous } from '../pages/rendezvous/RendezVous.js';
 import { Agenda } from '../pages/agenda/Agenda.js';
 import { Panneau } from '../pages/fiche/Panneau.js';
 import { Activites } from '../pages/listes/Activites.js';
@@ -53,7 +54,21 @@ export function Crm({
       </div>
       {vue === 'accueil' && <Accueil />}
       {vue === 'cycle' && <Cycle />}
-      {(vue === 'agenda' || vue === 'rendez-vous') && <Agenda />}
+      {(vue === 'agenda' || vue === 'rendez-vous') && (
+        <nav aria-label="Vues de l’agenda" className="objets">
+          <a href={adresse('agenda')} aria-current={vue === 'agenda' ? 'page' : undefined}>
+            Agenda
+          </a>
+          <a
+            href={adresse('rendez-vous')}
+            aria-current={vue === 'rendez-vous' ? 'page' : undefined}
+          >
+            Rendez-vous
+          </a>
+        </nav>
+      )}
+      {vue === 'agenda' && <Agenda />}
+      {vue === 'rendez-vous' && <RendezVous id={route.id} />}
       {RUBRIQUES[2]!.vues.includes(vue) && <Selecteur courante={vue} />}
       {vue === 'entreprises' && <Entreprises domaines={domaines} />}
       {vue === 'contacts' && <Contacts />}
