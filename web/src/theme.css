@@ -775,3 +775,37 @@ main.plein {
   display: block;
   font-weight: 400;
 }
+.cap-pied {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 8px 16px;
+}
+.cap-saisie {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cap-saisie select {
+  width: auto;
+}
+.cap-saisie input {
+  flex: 1;
+  min-width: 220px;
+  width: auto;
+}
+.cap-liste {
+  position: relative;
+}
+.cap-liste ul {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 5;
+  width: min(520px, 90vw);
+  max-height: 60vh;
+  overflow: auto;
+}

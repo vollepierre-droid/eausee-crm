@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Journee } from '../../../../src/crm/journee.js';
 import type { ActionPreparee } from '../../../../src/crm/relances.js';
 import { useDonnees } from '../../api.js';
+import { Captures } from '../captures/Captures.js';
 import { Chargement } from '../commun.js';
 import { Colonne } from './Colonne.js';
 import { useActions } from './ecriture.js';
@@ -72,6 +73,7 @@ export function Secretaire() {
         </div>
         <Colonne j={j} actions={actions} />
       </div>
+      <Captures inactif={sequence !== null} ouvrir={() => {}} tour={0} />
       {sequence && (
         <Sequence
           {...sequence}
