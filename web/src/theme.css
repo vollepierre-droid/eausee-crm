@@ -9,6 +9,7 @@
   --ardoise: #4a5f70;
   --erreur: #c8333a;
   --erreur-texte: #a3272d;
+  --vert-fond: #e2f4f0;
   --titre: 'Nunito', 'Arial Rounded MT Bold', system-ui, sans-serif;
   --texte: 'Nunito Sans', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -81,9 +82,27 @@ h2 {
   border-radius: 999px;
   color: var(--marine);
 }
-.barre nav a[aria-current] {
-  background: var(--marine);
-  color: #fff;
+.barre nav a[aria-current],
+.crm-entete nav a[aria-current] {
+  background: var(--vert-fond);
+  color: var(--vert-texte);
+}
+.crm-entete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+}
+.crm-entete nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-weight: 800;
+}
+.crm-entete nav a {
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--marine);
 }
 main {
   max-width: 1440px;
@@ -112,9 +131,10 @@ main {
 .etat {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 4px 16px;
   align-items: center;
   justify-content: space-between;
+  font-size: 13px;
 }
 .bandeau {
   margin: 0;
