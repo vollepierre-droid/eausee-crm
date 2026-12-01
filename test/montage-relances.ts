@@ -112,6 +112,10 @@ export async function monter(
       const r = await app.inject({ method: 'POST', url, headers, payload });
       return { statut: r.statusCode, corps: r.json() };
     },
+    async patch(url: string, payload: object) {
+      const r = await app.inject({ method: 'PATCH', url, headers, payload });
+      return { statut: r.statusCode, corps: r.json() };
+    },
     ecritures: () => faux.appels.filter((a) => a.method !== 'GET'),
   };
 }

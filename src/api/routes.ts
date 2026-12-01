@@ -21,6 +21,8 @@ import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
 import type { ReglageRelances } from '../relances/reglage.js';
 import { registerRelances } from './relances.js';
+import { registerCaptures } from './captures.js';
+import { identifiant } from './identifiant.js';
 import type { Reglage } from '../planification/reglage.js';
 import type { Db } from '../db/index.js';
 import { etatsSources, reglages } from '../db/schema.js';
@@ -78,12 +80,6 @@ const filtres = z.object({
   client: z.literal('1').optional(),
   q: z.string().optional(),
 });
-
-function identifiant(params: unknown): string {
-  const r = uuid.safeParse((params as { id?: unknown }).id);
-  if (!r.success) throw new ErreurDemande('Fiche inconnue.', 404);
-  return r.data;
-}
 
 const NOMS = { hubspot: 'HubSpot', google: 'Google Agenda' } as const;
 
@@ -146,6 +142,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   });
 
   registerRelances(app, deps, contexte);
+  registerCaptures(app, deps);
 
   app.get('/api/organisations', async (request) => {
     const f = filtres.parse(request.query);

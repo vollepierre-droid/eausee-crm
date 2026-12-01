@@ -1,0 +1,46 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import {
+  aTraiter,
+  compteRenduOuvert,
+  creerCapture,
+  ecarterCapture,
+  modifierCapture,
+} from '../crm/captures.js';
+import type { ApiDeps } from './routes.js';
+import { identifiant } from './identifiant.js';
+
+export const TEXTE_MAX = 20_000;
+const uuid = z.uuid();
+const texte = z.string().max(TEXTE_MAX);
+const nouvelle = z.strictObject({
+  type: z.enum(['note', 'idee', 'promesse', 'a_faire', 'compte_rendu']),
+  texte,
+  entrepriseId: uuid.optional(),
+  contactId: uuid.optional(),
+  rendezVousId: uuid.optional(),
+});
+const modification = z.strictObject({
+  version: z.number().int().positive(),
+  texte: texte.optional(),
+  entrepriseId: uuid.nullable().optional(),
+  brouillon: z.record(z.string(), z.unknown()).nullable().optional(),
+});
+
+export function registerCaptures(app: FastifyInstance, deps: ApiDeps): void {
+  const { db } = deps;
+  app.get('/api/captures', async () => aTraiter(db));
+  app.post('/api/captures', async (request) =>
+    creerCapture(db, deps.now(), nouvelle.parse(request.body)),
+  );
+  app.patch('/api/captures/:id', async (request) =>
+    modifierCapture(db, identifiant(request.params), modification.parse(request.body)),
+  );
+  app.post('/api/captures/:id/ecarter', async (request) =>
+    ecarterCapture(db, identifiant(request.params), deps.now()),
+  );
+  app.get('/api/rendez-vous/:id/compte-rendu', async (request, reply) => {
+    const r = await compteRenduOuvert(db, identifiant(request.params));
+    return reply.type('application/json').send(JSON.stringify(r));
+  });
+}
