@@ -1,7 +1,8 @@
 import type { Db } from '../db/index.js';
 import { instantParis, minutesParis, plusJours } from '../planification/temps.js';
 import { totaux } from './cycle.js';
-import { suiviAffaire, fichesAuRadar } from './fiches.js';
+import { fichesAuRadar, suiviAffaire } from './fiches.js';
+import { prioriteDe } from './suivis.js';
 import { SOUS_ETAPES } from './radar.js';
 import { venteComptee } from './attribution.js';
 import { rendezVousEntre } from './journee.js';
@@ -20,7 +21,17 @@ export type Accueil = {
     // Null without a current profile.
     ventesComptees: { comptees: number; objectif: number | null } | null;
   };
-  radar: { total: number; sousEtapes: { id: string; label: string; nombre: number }[] };
+  radar: {
+    total: number;
+    sousEtapes: { id: string; label: string; nombre: number }[];
+    fiches: {
+      type: 'entreprise' | 'contact' | 'affaire';
+      id: string;
+      nom: string;
+      etape: string;
+      priorite: 'haute' | 'moyenne' | 'basse' | null;
+    }[];
+  };
   frise: { id: string; label: string; nombre: number; montant: number }[];
   issues: { gagnees: number; perdues: number };
   priorites: Priorite[];
@@ -122,6 +133,18 @@ export async function accueil(
     },
     radar: {
       total: radar.fiches.length,
+      fiches: radar.fiches.map((f) => ({
+        type: f.type,
+        id: f.id,
+        nom:
+          (f.type === 'affaire'
+            ? t.affaires.find((x) => x.id === f.id)?.titre
+            : f.type === 'contact'
+              ? t.contacts.find((x) => x.id === f.id)?.nom
+              : t.entreprises.find((x) => x.id === f.id)?.nom) ?? '',
+        etape: f.etape,
+        priorite: prioriteDe(t, f.type, f.id),
+      })),
       sousEtapes: SOUS_ETAPES.map((e) => ({
         ...e,
         nombre: radar.fiches.filter((f) => f.etape === e.id).length,

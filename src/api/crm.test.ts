@@ -703,6 +703,14 @@ describe('Radar, ventes comptées et contributions', () => {
     // Station, Orpheline (opportunities), Lou and the person without company (contacts).
     let a = await m.get('/api/crm/accueil');
     expect(a.radar.total).toBe(4);
+    expect(
+      a.radar.fiches.map((f: { type: string; nom: string }) => `${f.type}:${f.nom}`).sort(),
+    ).toEqual([
+      'affaire:Orpheline',
+      'affaire:Station',
+      'contact:Lou Maquette',
+      'contact:lou@example.com',
+    ]);
     expect(a.radar.sousEtapes).toEqual([
       { id: 'a_enrichir', label: 'À enrichir', nombre: 4 },
       { id: 'pret', label: 'Prêts à contacter', nombre: 0 },

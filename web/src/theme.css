@@ -10,6 +10,7 @@
   --erreur: #c8333a;
   --erreur-texte: #a3272d;
   --vert-fond: #e2f4f0;
+  --bleu-fond: #e6f3fb;
   --titre: 'Nunito', 'Arial Rounded MT Bold', system-ui, sans-serif;
   --texte: 'Nunito Sans', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -1153,4 +1154,49 @@ tr.ouvrable:focus-visible {
 }
 .creer > .principal::before {
   content: '+\00a0';
+}
+
+/* The Radar, before the first meeting. */
+.zone.radar {
+  background: var(--bleu-fond);
+}
+.zone.radar .zone-titre {
+  color: var(--lien);
+}
+.zone.radar li button[aria-pressed='true'] {
+  background: var(--lien);
+}
+.porte {
+  display: flex;
+  flex: 0 0 74px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--marine);
+  font: 800 11px/1.3 var(--titre);
+  text-align: center;
+}
+.porte span {
+  color: var(--vert-texte);
+  font-size: 22px;
+}
+.colonne.radar {
+  border-radius: 16px;
+  background: var(--bleu-fond);
+  padding: 8px;
+}
+.colonne.radar > h2 {
+  border-top-color: var(--bleu);
+}
+.carte-radar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--brume);
+  border-radius: 16px;
+  background: #fff;
+}
+.carte-radar[draggable='true'] {
+  cursor: grab;
 }

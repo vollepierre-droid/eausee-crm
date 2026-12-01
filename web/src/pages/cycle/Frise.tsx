@@ -3,11 +3,13 @@ import { montant } from '../../format.js';
 
 // The sales cycle at a glance, from the first open stage to the outcomes.
 export function Frise({
+  radar,
   cases,
   issues,
   choisie,
   choisir,
 }: {
+  radar: Accueil['radar'];
   cases: Accueil['frise'];
   issues: Accueil['issues'];
   choisie: string | null;
@@ -19,6 +21,22 @@ export function Frise({
     <div className="cycle">
       <div className="surtitre">Cycle de vente : où j’en suis</div>
       <div className="frise">
+        <div className="zone radar" role="group" aria-label="Radar">
+          <strong className="zone-titre">Radar · {radar.total} sans rendez-vous</strong>
+          <ol>
+            {radar.sousEtapes.map((e) => (
+              <li key={e.id}>
+                <button aria-pressed={choisie === e.id} onClick={() => choisir(e.id)}>
+                  <span className="pas-nom">{e.label}</span>
+                  <strong>{e.nombre}</strong>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="porte">
+          <span aria-hidden="true">→</span>1er rendez-vous
+        </div>
         <div className="zone">
           <strong className="zone-titre">
             Pipeline · {nombre} {nombre > 1 ? 'opportunités' : 'opportunité'} · {montant(somme)}

@@ -80,6 +80,21 @@ const accueil = {
     rdvSept: 0,
     prochainRdv: null,
     retards: 0,
+    ventesComptees: null,
+  },
+  radar: {
+    total: 3,
+    sousEtapes: [
+      { id: 'a_enrichir', label: 'À enrichir', nombre: 1 },
+      { id: 'pret', label: 'Prêts à contacter', nombre: 0 },
+      { id: 'contacte', label: 'Contactés', nombre: 0 },
+      { id: 'repondu', label: 'Ont répondu', nombre: 2 },
+    ],
+    fiches: [
+      { type: 'entreprise', id: 'e1', nom: 'Labo Fictif', etape: 'a_enrichir', priorite: 'haute' },
+      { type: 'contact', id: 'c1', nom: 'Alix Démo', etape: 'repondu', priorite: null },
+      { type: 'affaire', id: 'r1', nom: 'Piste', etape: 'repondu', priorite: null },
+    ],
   },
   frise: [
     { id: 'rdv', label: 'Rendez-vous', nombre: 2, montant: 1000 },
@@ -96,6 +111,8 @@ const monter = async (reponse: unknown = { simulation: false, id: '1' }, statut 
     'GET /api/etapes': etapes,
     'GET /api/crm/accueil': accueil,
     'POST /api/affaires/1/etape': () => ({ statut, corps: reponse }),
+    'PUT /api/suivis/entreprise/e1': { etapeRadar: 'pret' },
+    'PUT /api/suivis/contact/c1': { etapeRadar: 'pret' },
   });
   render(<Cycle />);
   await screen.findByRole('link', { name: 'Station' });
@@ -109,10 +126,55 @@ const transfert = () => ({ dataTransfer: { setData: vi.fn(), getData: () => '' }
 const posts = (api: Awaited<ReturnType<typeof monter>>) =>
   api.appels.filter((a) => a.method === 'POST');
 
+describe('Radar dans le cycle', () => {
+  it('place les fiches au Radar avant le pipeline, avec leur type', async () => {
+    await monter();
+    expect(within(colonne('À enrichir')).getByText('Labo Fictif')).toBeTruthy();
+    expect(within(colonne('À enrichir')).getByText('Entreprise')).toBeTruthy();
+    expect(within(colonne('Ont répondu')).getByText('Alix Démo')).toBeTruthy();
+    expect(within(colonne('Ont répondu')).getByText('Piste')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Alix Démo' }).getAttribute('href')).toBe(
+      '#/crm/contacts/c1',
+    );
+    expect(screen.getByRole('link', { name: 'Piste' }).getAttribute('href')).toBe(
+      '#/crm/opportunites/r1',
+    );
+  });
+
+  it('n’affiche pas une opportunité du Radar dans les colonnes du pipeline', async () => {
+    await monter();
+    expect(within(colonne('Rendez-vous')).queryByText('Piste')).toBeNull();
+  });
+
+  it('déplace une fiche d’une sous-étape à l’autre', async () => {
+    const api = await monter();
+    fireEvent.dragStart(carte('Labo Fictif'), transfert());
+    fireEvent.drop(colonne('Prêts à contacter'), transfert());
+    await waitFor(() =>
+      expect(api.appels.filter((a) => a.method === 'PUT')).toEqual([
+        { method: 'PUT', chemin: '/api/suivis/entreprise/e1', corps: { etapeRadar: 'pret' } },
+      ]),
+    );
+  });
+
+  it('ne dépose pas une fiche du Radar dans le pipeline, ni l’inverse', async () => {
+    const api = await monter();
+    fireEvent.dragStart(carte('Labo Fictif'), transfert());
+    fireEvent.drop(colonne('Proposition'), transfert());
+    fireEvent.dragStart(carte('Station'), transfert());
+    fireEvent.drop(colonne('Contactés'), transfert());
+    expect(api.appels.filter((a) => a.method !== 'GET')).toEqual([]);
+  });
+});
+
 describe('cycle de vente', () => {
   it('a une colonne par étape ouverte, puis « Autres », sans le hors pipeline', async () => {
     await monter();
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual([
+      'À enrichir',
+      'Prêts à contacter',
+      'Contactés',
+      'Ont répondu',
       'Rendez-vous',
       'Proposition',
       'Autres',

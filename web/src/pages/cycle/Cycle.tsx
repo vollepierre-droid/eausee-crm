@@ -9,6 +9,8 @@ import { useEcriture } from '../fiche/ecriture.js';
 import type { EtapeLue } from '../fiche/FriseFiche.js';
 import { COLONNES } from '../listes/Opportunites.js';
 import { Table } from '../listes/Table.js';
+import { SOUS_ETAPES } from '../../../../src/crm/radar.js';
+import { api } from '../../api.js';
 import { Colonnes, type Colonne, type Issue } from './Colonnes.js';
 import { Frise } from './Frise.js';
 
@@ -32,6 +34,17 @@ export function Cycle() {
   const [filtres, setFiltres] = useState(false);
   const [filtre, setFiltre] = useState<Filtre>('Toutes');
   const [closes, setCloses] = useState(false);
+  const [echec, setEchec] = useState<string | null>(null);
+  // The Radar sub-stage lives in the application: no HubSpot message here.
+  const etiqueter = async (f: { type: string; id: string }, etapeRadar: string) => {
+    setEchec(null);
+    try {
+      await api(`/api/suivis/${f.type}/${f.id}`, { method: 'PUT', body: { etapeRadar } });
+      resume.relire();
+    } catch (e) {
+      setEchec((e as Error).message);
+    }
+  };
   const erreur = opportunites.erreur ?? etapes.erreur ?? resume.erreur;
   if (!opportunites.donnees || !etapes.donnees) return <Chargement erreur={erreur} />;
 
@@ -40,7 +53,8 @@ export function Cycle() {
   const gardees = opportunites.donnees.filter(
     (a) => (a.clos === null || closes) && (a.clos !== null || FILTRES[filtre](a)),
   );
-  const enCours = gardees.filter((a) => a.clos === null && !a.horsPipeline);
+  // What waits for a first meeting is at the Radar, not in a pipeline column.
+  const enCours = gardees.filter((a) => a.clos === null && !a.horsPipeline && !a.auRadar);
   const autres = enCours.filter((a) => !connues.has(a.etape));
   const finies = (clos: 'gagne' | 'perdu', nom: string): Colonne => ({
     id: clos,
@@ -48,7 +62,15 @@ export function Cycle() {
     etape: null,
     affaires: gardees.filter((a) => a.clos === clos && !a.horsPipeline),
   });
+  const radar: Colonne[] = (resume.donnees?.radar.fiches ? SOUS_ETAPES : []).map((e) => ({
+    id: e.id,
+    nom: e.label,
+    etape: null,
+    affaires: [],
+    radar: resume.donnees!.radar.fiches.filter((f) => f.etape === e.id),
+  }));
   const colonnes: Colonne[] = [
+    ...radar,
     ...ouvertes.map((e) => ({
       id: e.id,
       nom: e.label,
@@ -69,6 +91,7 @@ export function Cycle() {
       {resume.donnees && (
         <>
           <Frise
+            radar={resume.donnees.radar}
             cases={resume.donnees.frise}
             issues={resume.donnees.issues}
             choisie={choisie}
@@ -118,11 +141,17 @@ export function Cycle() {
           {message.texte}
         </p>
       )}
+      {echec && (
+        <p className="bandeau erreur" role="alert">
+          {echec}
+        </p>
+      )}
       {vue === 'Colonnes' ? (
         <Colonnes
           colonnes={colonnes}
           issues={issues}
           choisie={choisie}
+          etiqueter={(f, etape) => void etiqueter(f, etape)}
           deplacer={(a, etape) => void ecrire(`/api/affaires/${a.id}/etape`, 'POST', { etape })}
         />
       ) : gardees.length === 0 ? (
