@@ -12,6 +12,7 @@ import { publierBlocs } from './crm/publication.js';
 import { createDb } from './db/index.js';
 import { migrate } from './db/migrate.js';
 import { chargerReglage } from './planification/reglage.js';
+import { chargerRelances } from './relances/reglage.js';
 
 const config = loadConfig(process.env);
 const base = createDb(config.databaseUrl);
@@ -30,6 +31,7 @@ const synchro = hubspot
 
 // Read at start: a wrong file stops the application with a clear message.
 const reglage = chargerReglage(config.planningFichier);
+const relances = chargerRelances(config.relancesFichier);
 const { clientId, clientSecret, intervalSec } = config.google;
 const cle = config.cleChiffrement;
 let agenda = null;
@@ -59,6 +61,7 @@ const app = buildApp({
   synchro,
   agenda,
   reglage,
+  relances,
   ...(existsSync(web) ? { webDir: web } : {}),
 });
 await app.listen({ host: config.host, port: config.port });

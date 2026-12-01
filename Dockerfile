@@ -13,7 +13,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
-COPY config/planning.exemple.json ./config/
+COPY config/planning.exemple.json config/relances.exemple.json ./config/
 USER node
 EXPOSE 4600
 CMD ["node", "dist/server.js"]

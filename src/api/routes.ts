@@ -19,6 +19,7 @@ import { ERREUR_BLOCS } from '../crm/publication.js';
 import { jourParis } from '../crm/regles.js';
 import { ecrituresReelles, reglerEcritures } from '../crm/verrou.js';
 import { dateReport } from '../planification/mode.js';
+import type { ReglageRelances } from '../relances/reglage.js';
 import type { Reglage } from '../planification/reglage.js';
 import type { Db } from '../db/index.js';
 import { etatsSources, reglages } from '../db/schema.js';
@@ -31,6 +32,7 @@ export type ApiDeps = {
   now: () => Date;
   agenda?: Planificateur | null;
   reglage: Reglage;
+  relances: ReglageRelances;
 };
 export type EtatSource = {
   source: 'hubspot' | 'google';

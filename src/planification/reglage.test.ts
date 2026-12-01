@@ -43,5 +43,9 @@ describe('réglage de la journée', () => {
     });
     expect(c.cleChiffrement).toBeNull();
     expect(c.planningFichier).toBeNull();
+    expect(c.relancesFichier).toBeNull();
+    expect(loadConfig({ DATABASE_URL: 'x', RELANCES_FICHIER: 'r.json' }).relancesFichier).toBe(
+      'r.json',
+    );
   });
 });

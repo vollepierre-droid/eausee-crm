@@ -1,0 +1,120 @@
+{
+  "parJour": 5,
+  "inactiviteJours": 30,
+  "retardAncienJours": 30,
+  "reportsJours": [1, 3, 7],
+  "mails": {
+    "retard": {
+      "objet": "Suite à notre échange",
+      "corps": "Bonjour {prenom},\n\nJe reviens vers vous[[ après notre échange du {dernierEchange}]].\nAuriez-vous un moment cette semaine pour faire le point ?\n\nBien à vous"
+    },
+    "jour": {
+      "objet": "Suite à notre échange",
+      "corps": "Bonjour {prenom},\n\nComme prévu, je reviens vers vous[[ après notre échange du {dernierEchange}]].\nAuriez-vous un moment pour avancer ?\n\nBien à vous"
+    },
+    "froide": {
+      "objet": "Des nouvelles",
+      "corps": "Bonjour {prenom},\n\nCela fait un moment que nous n’avons pas échangé[[ (depuis le {dernierEchange})]].\nOù en êtes-vous ?\n\nBien à vous"
+    },
+    "affaire": {
+      "objet": "Où en est votre projet ?",
+      "corps": "Bonjour {prenom},\n\nJe souhaitais savoir où en est votre réflexion.\nPouvons-nous en parler quelques minutes ?\n\nBien à vous"
+    }
+  },
+  "appels": {
+    "retard": {
+      "objectif": "Reprendre le sujet prévu et décider de la suite.",
+      "ouverture": "Bonjour[[ {prenom}]], je vous appelle[[ à la suite de notre échange du {dernierEchange}]]. Avez-vous un instant ?",
+      "questions": [
+        "Où en êtes-vous depuis notre dernier échange ?",
+        "Qu’est-ce qui vous aiderait à avancer ?"
+      ]
+    },
+    "jour": {
+      "objectif": "Traiter le sujet du jour et décider de la suite.",
+      "ouverture": "Bonjour[[ {prenom}]], je vous appelle[[ à la suite de notre échange du {dernierEchange}]]. Avez-vous un instant ?",
+      "questions": [
+        "Où en êtes-vous depuis notre dernier échange ?",
+        "Qu’est-ce qui vous aiderait à avancer ?"
+      ]
+    },
+    "froide": {
+      "objectif": "Reprendre contact et prendre des nouvelles.",
+      "ouverture": "Bonjour[[ {prenom}]], je vous appelle[[ à la suite de notre échange du {dernierEchange}]]. Avez-vous un instant ?",
+      "questions": [
+        "Où en êtes-vous depuis notre dernier échange ?",
+        "Qu’est-ce qui vous aiderait à avancer ?"
+      ]
+    },
+    "affaire": {
+      "objectif": "Savoir où en est le projet.",
+      "ouverture": "Bonjour[[ {prenom}]], je vous appelle[[ à la suite de notre échange du {dernierEchange}]]. Avez-vous un instant ?",
+      "questions": [
+        "Où en êtes-vous depuis notre dernier échange ?",
+        "Qu’est-ce qui vous aiderait à avancer ?"
+      ]
+    }
+  },
+  "suites": {
+    "email": [
+      {
+        "libelle": "Relancer dans 7 jours",
+        "type": "email",
+        "jours": 7,
+        "titre": "Relancer {contact}[[ · {organisation}]]"
+      },
+      {
+        "libelle": "Appeler dans 3 jours",
+        "type": "appel",
+        "jours": 3,
+        "titre": "Appeler {contact}[[ · {organisation}]]"
+      },
+      {
+        "libelle": "Aucune suite",
+        "type": null,
+        "jours": 0,
+        "titre": ""
+      }
+    ],
+    "joint": [
+      {
+        "libelle": "Envoyer le compte rendu demain",
+        "type": "email",
+        "jours": 1,
+        "titre": "Envoyer le compte rendu[[ à {contact}]]"
+      },
+      {
+        "libelle": "Rappeler dans 7 jours",
+        "type": "appel",
+        "jours": 7,
+        "titre": "Rappeler {contact}[[ · {organisation}]]"
+      },
+      {
+        "libelle": "Aucune suite",
+        "type": null,
+        "jours": 0,
+        "titre": ""
+      }
+    ],
+    "sansReponse": [
+      {
+        "libelle": "Rappeler demain",
+        "type": "appel",
+        "jours": 1,
+        "titre": "Rappeler {contact}[[ · {organisation}]]"
+      },
+      {
+        "libelle": "Écrire un mail demain",
+        "type": "email",
+        "jours": 1,
+        "titre": "Écrire à {contact}[[ · {organisation}]]"
+      },
+      {
+        "libelle": "Rappeler dans 3 jours",
+        "type": "appel",
+        "jours": 3,
+        "titre": "Rappeler {contact}[[ · {organisation}]]"
+      }
+    ]
+  }
+}

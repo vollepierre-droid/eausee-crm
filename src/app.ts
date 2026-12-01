@@ -5,6 +5,7 @@ import type { Config } from './config.js';
 import { registerGoogle } from './connecteurs/google/routes.js';
 import { chargerReglage } from './planification/reglage.js';
 import { registerOriginGuard } from './origin-guard.js';
+import { chargerRelances } from './relances/reglage.js';
 
 export type AppDeps = {
   config: Config;
@@ -19,7 +20,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const { config, db, hubspot = null, synchro = null, now = () => new Date() } = deps;
   if (db) {
     const reglage = deps.reglage ?? chargerReglage(config.planningFichier);
-    registerApi(app, { config, db, hubspot, synchro, now, agenda: deps.agenda ?? null, reglage });
+    const relances = deps.relances ?? chargerRelances(config.relancesFichier);
+    registerApi(app, {
+      config,
+      db,
+      hubspot,
+      synchro,
+      now,
+      agenda: deps.agenda ?? null,
+      reglage,
+      relances,
+    });
     registerGoogle(app, {
       config,
       db,
