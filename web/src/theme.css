@@ -113,6 +113,14 @@ h2 {
 .crm-entete nav a[aria-current] {
   border-bottom-color: var(--vert);
 }
+main {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
 .page {
   display: flex;
   flex-direction: column;
@@ -445,7 +453,7 @@ main.plein {
 }
 .ventes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -965,7 +973,7 @@ tr.ouvrable:focus-visible {
   align-items: stretch;
 }
 .zone {
-  flex: 1;
+  flex: 1 1 420px;
   min-width: 0;
   padding: 10px 12px;
   border-radius: 16px;
@@ -987,7 +995,7 @@ tr.ouvrable:focus-visible {
 }
 .frise li {
   flex: 1;
-  min-width: 112px;
+  min-width: 96px;
 }
 .frise li button {
   display: flex;
@@ -1251,4 +1259,31 @@ tr.ouvrable:focus-visible {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+/* Header of the CRM: the profile choice stays on one line. */
+.profil label {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.profil select {
+  min-width: 140px;
+}
+.crm-entete .recherche {
+  flex: 1 1 260px;
+}
+
+/* Narrow windows: the Radar, the pipeline and the outcomes stack instead of being cut. */
+@media (max-width: 1180px) {
+  .frise .zone {
+    flex-basis: 100%;
+  }
+  .frise .porte {
+    display: none;
+  }
+  .frise-issues {
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+  }
 }
